@@ -227,6 +227,11 @@ Begin
         inc(index);
         Buffer := ScanRootFolder(RootFolders[i], format('Scan %d of %d: %s, %d files found so far', [index, cnt, RootFolders[i].RootLabel, length(MergedBuffers)]));
         If fAbort Then break;
+        // Wurde der Datenträger während des Scans entfernt, fehlt ein Teil der Dateien -> diese würden alle als gelöscht gelten
+        If Not DirectoryExists(RootFolders[i].RootFolder) Then Begin
+          showmessage(format('Error, "%s" was disconnected during the scan, it will be ignored.', [RootFolders[i].RootLabel]));
+          Continue;
+        End;
         // Typisch für einen nicht eingehängten Datenträger, dessen Mountpoint es aber gibt
         If (Buffer = Nil) And (DataBaseFilesAsTFileList([RootFolders[i].RootLabel]) <> Nil) Then Begin
           If Application.MessageBox(pchar(format('No files found in "%s", but the database contains %d files of it.' + LineEnding +
