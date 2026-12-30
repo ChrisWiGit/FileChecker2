@@ -220,11 +220,29 @@ End;
  *)
 
 Function DeSerializeString(Const Input: String): String;
+Var
+  i: Integer;
 Begin
-  result := StringReplace(Input, '+3', LineEnding, [rfReplaceAll]);
-  result := StringReplace(result, '+9', Separator, [rfReplaceAll]);
-  // TODO: weitere ?
-  result := StringReplace(result, '++', '+', [rfReplaceAll]);
+  // Das muss Zeichen für Zeichen gehen, sonst wird z.B. aus "C+3" -> "C++3" -> "C+" + LineEnding
+  result := '';
+  i := 1;
+  While i <= length(Input) Do Begin
+    If (Input[i] = '+') And (i < length(Input)) Then Begin
+      inc(i);
+      Case Input[i] Of
+        '3': result := result + LineEnding;
+        '9': result := result + Separator;
+        '+': result := result + '+';
+        // TODO: weitere ?
+      Else
+        result := result + '+' + Input[i];
+      End;
+    End
+    Else Begin
+      result := result + Input[i];
+    End;
+    inc(i);
+  End;
 End;
 
 { TIntegersHelper }
@@ -381,11 +399,15 @@ Begin
   fs := DefaultFormatSettings;
   fs.DecimalSeparator := '.';
   sa := aDataSet.Split(Separator);
-  // TODO: Checks ?
+  If length(sa) < 8 Then Begin
+    // Unvollständige Zeile, der Aufrufer erkennt das am leeren Root
+    result := Default(TDataSet);
+    exit;
+  End;
 
   result.Filename := sa[0];
   result.Root := sa[1];
-  result.Size := StrToInt64(sa[2]);
+  result.Size := StrToInt64Def(sa[2], 0);
   If trim(sa[3]) = '' Then Begin
     result.Rating := Nil;
   End
@@ -399,8 +421,8 @@ Begin
     result.Categories := sa[4].Split(Divider);
   End;
   result.Comment := DeSerializeString(sa[5]);
-  result.Scedule := StrToFloat(sa[6], fs);
-  result.Added := StrToFloat(sa[7], fs);
+  result.Scedule := StrToFloatDef(sa[6], 0, fs);
+  result.Added := StrToFloatDef(sa[7], 0, fs);
 End;
 
 Function FixPathDelims(aFileFolder: String): String;
@@ -474,15 +496,16 @@ Begin
       inc(cnt);
     End;
   End;
-  sl.free;
   If length(DataBase) <> cnt Then Begin
-    // Eine Beschädigte DB wurde wieder her gestellt ..
+    // Eine Beschädigte DB wurde wieder her gestellt .. (das Original aufheben, es wird beim Beenden überschrieben)
+    sl.SaveToFile(fn + '.damaged');
     setlength(DataBase, cnt);
     DBChanged := true;
   End
   Else Begin
     DBChanged := false;
   End;
+  sl.free;
 End;
 
 Function DataBaseToStringList(): TStringList;
@@ -502,8 +525,14 @@ Var
 Begin
   If Not DBChanged Then exit;
   fn := IncludeTrailingPathDelimiter(GetAppConfigDir(false)) + 'database.db';
+  ForceDirectories(ExtractFileDir(fn));
   sl := DataBaseToStringList();
-  sl.SaveToFile(fn);
+  // Erst in eine 2. Datei schreiben, sonst ist bei einem Abbruch (Platte voll, Absturz) die ganze Datenbank weg
+  sl.SaveToFile(fn + '.tmp');
+{$IFDEF Windows}
+  DeleteFile(fn); // Unter Linux ersetzt RenameFile die alte Datei
+{$ENDIF}
+  If Not RenameFile(fn + '.tmp', fn) Then sl.SaveToFile(fn);
   sl.free;
   DBChanged := false;
 End;
@@ -1033,17 +1062,27 @@ Var
   d: Tdecompressionstream;
   i64: Int64;
 Begin
+  result := Nil;
+  d := Nil;
   m := TMemoryStream.Create;
-  m.LoadFromFile(Filename);
-  i64 := 0;
-  m.read(i64, sizeof(i64));
-  d := Tdecompressionstream.create(m);
   mdest := TMemoryStream.Create;
-  mdest.CopyFrom(d, i64);
+  Try
+    m.LoadFromFile(Filename);
+    i64 := 0;
+    m.read(i64, sizeof(i64));
+    If i64 <= 0 Then Raise Exception.Create('Error, invalid file.');
+    d := Tdecompressionstream.create(m);
+    mdest.CopyFrom(d, i64);
+    mdest.Position := 0;
+    result := TStringList.Create;
+    result.LoadFromStream(mdest);
+  Except
+    // Keine gültige Datei
+    result.free;
+    result := Nil;
+  End;
   d.free;
-  result := TStringList.Create;
-  mdest.Position := 0;
-  result.LoadFromStream(mdest);
+  m.free;
   mdest.free;
 End;
 

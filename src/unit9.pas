@@ -67,6 +67,11 @@ Var
 Begin
   // Upload
   StoreDataBase; // Sicherstellen, dass die Datenbank auch gespeichert ist.
+  fn := IncludeTrailingPathDelimiter(GetAppConfigDir(false)) + 'database.db';
+  If (Not assigned(DataBase)) Or (Not FileExists(fn)) Then Begin
+    showmessage('Error, the database is empty, nothing to upload.');
+    exit;
+  End;
   If Not Login(
     IniFile.ReadString('Server', 'URL', 'https://127.0.0.1'),
     IniFile.ReadString('Server', 'Port', '8443'),
@@ -79,7 +84,6 @@ Begin
     exit;
   End;
   m := TMemoryStream.Create;
-  fn := IncludeTrailingPathDelimiter(GetAppConfigDir(false)) + 'database.db';
   m.LoadFromFile(fn);
   m.Position := 0;
   If SendDB(m) Then Begin
@@ -97,7 +101,7 @@ Var
   m: TMemoryStream;
   sl: TStringList;
   LoadedDataBaseFiles: TFileList;
-  i: Integer;
+  i, cnt: Integer;
   d: TDataSet;
   SelectedDataBase: String;
 Begin
@@ -134,12 +138,16 @@ Begin
   m.free;
   LoadedDataBaseFiles := Nil;
   setlength(LoadedDataBaseFiles, sl.Count);
+  cnt := 0;
   For i := 0 To sl.Count - 1 Do Begin
     d := StringToDataSet(sl[i]);
-    LoadedDataBaseFiles[i].FileName := RootFolders[0].RootFolder + FixPathDelims(d.Filename);
-    LoadedDataBaseFiles[i].FileSize := d.Size;
-    LoadedDataBaseFiles[i].Root := RootFolders[0].RootFolder;
+    If trim(d.Root) = '' Then Continue; // Beschädigter Datensatz
+    LoadedDataBaseFiles[cnt].FileName := RootFolders[0].RootFolder + FixPathDelims(d.Filename);
+    LoadedDataBaseFiles[cnt].FileSize := d.Size;
+    LoadedDataBaseFiles[cnt].Root := RootFolders[0].RootFolder;
+    inc(cnt);
   End;
+  setlength(LoadedDataBaseFiles, cnt);
   sl.free;
   form3.GenerateResultsWith(SelectedDataBase, DataBaseFilesAsTFileList(Nil), LoadedDataBaseFiles);
   form3.ShowModal;

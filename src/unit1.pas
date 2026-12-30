@@ -407,6 +407,7 @@ Begin
           DataBase[j] := DataBase[j + 1];
         End;
         setlength(DataBase, high(DataBase));
+        DBChanged := true;
       End
       Else Begin
         de := de + fn + LineEnding;
