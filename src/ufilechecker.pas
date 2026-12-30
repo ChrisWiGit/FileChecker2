@@ -149,6 +149,12 @@ Function TryDoMove(index: Integer; TargetRoot, TargetFilename: String): Boolean;
 Function IsValidFilename(Const aFilename: String): Boolean;
 
 (*
+ * Index des Jobs, welcher die Datei erst noch dahin verschieben muss, wo sie laut Datenbank schon ist
+ * -1 = Es gibt keinen solchen Job
+ *)
+Function GetPendingJobOf(index: Integer): Integer;
+
+(*
  * Aktualisiert die Dynamischen Datenfelder des TDataSet Datensatzes von Index
  *)
 Procedure RefreshDynamicContent(index: integer);
@@ -465,7 +471,7 @@ End;
 Function RevertJob(Const aJob: TJob): boolean;
 Var
   sourceFile, sourcefolder: String;
-  index: Integer;
+  index, i: Integer;
 Begin
   result := false;
   Case aJob.Job Of
@@ -490,6 +496,11 @@ Begin
         // Umtragen in der Datenbank
         index := GetIndexOf(aJob.TargetRoot, aJob.TargetFilename);
         If index = -1 Then exit;
+        // Wurde ein anderer Job abgebrochen, dessen Quelle das Ziel von diesem ist, dann gibt es den Namen 2 mal
+        For i := index + 1 To high(DataBase) Do Begin
+          If (DataBase[index].Size <> aJob.FileSize) And (DataBase[i].Size = aJob.FileSize) And
+            (DataBase[i].Root = aJob.TargetRoot) And (DataBase[i].Filename = aJob.TargetFilename) Then index := i;
+        End;
         DataBase[index].Filename := aJob.SourceFile;
         DataBase[index].Root := aJob.SourceRoot;
         RefreshDynamicContent(index);
@@ -885,6 +896,21 @@ Begin
   End;
 End;
 
+Function GetPendingJobOf(index: Integer): Integer;
+Var
+  i: Integer;
+Begin
+  result := -1;
+  For i := 0 To high(PendingJobs) Do Begin
+    If (PendingJobs[i].Job = jMove) And (PendingJobs[i].TargetRoot = DataBase[index].Root) And
+      (PendingJobs[i].TargetFilename = DataBase[index].Filename) Then Begin
+      // Liegt unter dem neuen Namen schon etwas, dann ist das eine fremde Datei, so lange es die Quelle noch gibt
+      If FileExists(PendingJobs[i].RealSourceFile) Or (Not FileExists(DataBase[index].Root + DataBase[index].Filename)) Then result := i;
+      exit;
+    End;
+  End;
+End;
+
 (*
  * True, wenn beide Namen die selbe Datei meinen und sich höchstens in der Groß- / Kleinschreibung unterscheiden
  * (Auch unter Linux gibt es Dateisysteme, denen die Schreibweise egal ist, z.B. exFAT)
@@ -916,14 +942,12 @@ Begin
     ShowMessage('Error: ' + TargetRoot + TargetFilename + ' already exists.');
     exit;
   End;
+  i := GetPendingJobOf(index);
+  If i <> -1 Then Begin
+    result := ChangePendingMoveJob(i, index, TargetRoot, TargetFilename);
+    exit;
+  End;
   If Not FileExists(SourceName) Then Begin
-    For i := 0 To high(PendingJobs) Do Begin
-      If (PendingJobs[i].Job = jMove) And (PendingJobs[i].TargetRoot = DataBase[index].Root) And
-        (PendingJobs[i].TargetFilename = DataBase[index].Filename) Then Begin
-        result := ChangePendingMoveJob(i, index, TargetRoot, TargetFilename);
-        exit;
-      End;
-    End;
     result := AddMoveJob(index, TargetRoot, TargetFilename);
     exit;
   End;
@@ -961,6 +985,17 @@ Begin
   DataBase[index].lFilename := UTF8LowerCase(DataBase[index].Filename);
 End;
 
+(*
+ * True, wenn die Datei schon an ihrem Ziel ist, der Job aber noch in der Liste steht
+ * (z.B. Absturz oder Verbindungsabbruch zum Copy Commander während der Ausführung)
+ *)
+
+Function JobAlreadyDone(Const aJob: TJob): Boolean;
+Begin
+  result := (Not FileExists(aJob.RealSourceFile)) And DirectoryExists(ExtractFileDir(aJob.RealSourceFile)) And
+    FileExists(aJob.TargetRoot + aJob.TargetFilename) And (GetFileSize(aJob.TargetRoot + aJob.TargetFilename) = aJob.FileSize);
+End;
+
 Function PendingJobsDoable: integer;
 Var
   i: Integer;
@@ -968,7 +1003,7 @@ Begin
   // Wird zyklisch aufgerufen, darf also selbst noch keine Verzeichnisse anlegen
   result := 0;
   For i := 0 To high(PendingJobs) Do Begin
-    If FileExists(PendingJobs[i].RealSourceFile) And DirectoryExists(PendingJobs[i].TargetRoot) Then Begin
+    If (FileExists(PendingJobs[i].RealSourceFile) And DirectoryExists(PendingJobs[i].TargetRoot)) Or JobAlreadyDone(PendingJobs[i]) Then Begin
       inc(result);
     End;
   End;
@@ -980,17 +1015,29 @@ Const
   maxTimeoutms = 10000;
 Var
   fp: String;
-  index, RootIndex: Integer;
+  index, RootIndex, i: Integer;
   atime: QWord;
 Begin
   result := false;
   ErrorText := '';
+  If JobAlreadyDone(aJob) Then Begin
+    result := true;
+    exit;
+  End;
   If Not FileExists(aJob.RealSourceFile) Then exit;
   If Not DirectoryExists(aJob.TargetRoot) Then exit;
   fp := ExtractFileDir(aJob.TargetFilename);
   If Not ForceDirectories(aJob.TargetRoot + fp) Then Begin
     ErrorText := 'unable to create folder ' + aJob.TargetRoot + fp;
     exit;
+  End;
+  // Wartet die Datei im Ziel selbst noch auf ihren Job (z.B. 2 Dateien tauschen ihre Namen), dann muss sie Platz machen
+  For i := 0 To high(PendingJobs) Do Begin
+    If (PendingJobs[i].RealSourceFile = aJob.TargetRoot + aJob.TargetFilename) And
+      (PendingJobs[i].RealSourceFile <> aJob.RealSourceFile) And FileExists(PendingJobs[i].RealSourceFile) Then Begin
+      fp := GetFreeFilename(PendingJobs[i].RealSourceFile);
+      If RenameFile(PendingJobs[i].RealSourceFile, fp) Then PendingJobs[i].RealSourceFile := fp;
+    End;
   End;
   // Nichts überschreiben, was inzwischen im Ziel liegt
   If FileExists(aJob.TargetRoot + aJob.TargetFilename) And

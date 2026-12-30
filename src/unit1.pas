@@ -458,7 +458,7 @@ Begin
   DelList.sort(true);
   For i := 0 To high(DelList) Do Begin
     fn := DataBase[DelList[i]].Root + DataBase[DelList[i]].Filename;
-    If FileExists(fn) Then Begin
+    If FileExists(fn) And (GetPendingJobOf(DelList[i]) = -1) Then Begin
       If DeleteFile(fn) Then Begin
         // Löschen aus der Datenbank
         fs := fs + DataBase[DelList[i]].Size;
@@ -480,7 +480,7 @@ Begin
   ComboBox1Change(Nil); // ggf neu Triggern der Suche
   UpdateSelectedState(); // Auf jeden Fall die DB info aktualisieren ;)
   If e <> '' Then Begin
-    showmessage('Error, actually only "Online" files can be deleted, could not delete the following files:' + LineEnding + e);
+    showmessage('Error, actually only "Online" files can be deleted, could not delete the following files (root folder is offline or a job is pending):' + LineEnding + e);
   End;
   If de <> '' Then Begin
     showmessage('Error, was unable to delete the following files:' + LineEnding + de);
