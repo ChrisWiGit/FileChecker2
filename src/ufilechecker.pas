@@ -915,6 +915,9 @@ Begin
     While atime + maxTimeoutms > GetTickCount64 Do Begin
       If isCopyCommanderRestAPIRunning(CopyCommanderIP, CopyCommanderPort) Then Begin
         atime := GetTickCount64 - maxTimeoutms;
+      End
+      Else Begin
+        Delay(50);
       End;
     End;
     // 1.75 Check if Copy Commander is Running -> Not Error
