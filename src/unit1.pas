@@ -649,6 +649,7 @@ Begin
     form2.LCLToSettings;
     StoreSettings();
     LoadQueryHistory();
+    ComboBox1Change(Nil); // Die Labels können sich geändert haben
   End;
   UpdateConnectedRoots;
 End;

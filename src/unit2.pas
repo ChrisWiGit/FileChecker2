@@ -178,7 +178,11 @@ Var
   i, cnt: Integer;
   b: Boolean;
 Begin
-  // TODO: Doppelte Checken, Gültigkeit Checken
+  If trim(edit1.text) = '' Then Begin
+    // Ein leerer Ordner würde zu "/" -> also dem gesamten Rechner
+    ShowMessage('Error, no folder selected.');
+    exit;
+  End;
   If trim(edit2.text) = '' Then Begin
     ShowMessage('Error, empty labels are not allowed.');
     exit;
@@ -194,14 +198,20 @@ Begin
     exit;
   End;
   For i := 0 To ListBox1.Items.Count - 1 Do Begin
-    If edit2.Text = ListBox1.Items[i] Then Begin
+    If SameText(edit2.Text, ListBox1.Items[i]) Then Begin
       Showmessage('Error, all labels need to be disjoint.');
+      exit;
+    End;
+    If SameFileName(IncludeTrailingPathDelimiter(Edit1.Text), fRootFolders[i].RootFolder) Then Begin
+      Showmessage('Error, this folder is already used by "' + ListBox1.Items[i] + '".');
       exit;
     End;
   End;
   setlength(fRootFolders, high(fRootFolders) + 2);
   fRootFolders[high(fRootFolders)].RootFolder := IncludeTrailingPathDelimiter(Edit1.Text);
   fRootFolders[high(fRootFolders)].RootLabel := Edit2.Text;
+  fRootFolders[high(fRootFolders)].DiskSize := 0; // Unbekannt
+  fRootFolders[high(fRootFolders)].DiskFree := -1; // Unbekannt
   sa := trim(Edit5.text).Split(';');
   cnt := 0;
   For i := 0 To high(sa) Do Begin
@@ -264,7 +274,7 @@ Var
   tmp: TRootFolder;
 Begin
   // Move Root 1 down
-  If ListBox1.ItemIndex > ListBox1.Count - 2 Then exit;
+  If (ListBox1.ItemIndex = -1) Or (ListBox1.ItemIndex > ListBox1.Count - 2) Then exit;
   tmp := fRootFolders[ListBox1.ItemIndex];
   fRootFolders[ListBox1.ItemIndex] := fRootFolders[ListBox1.ItemIndex + 1];
   fRootFolders[ListBox1.ItemIndex + 1] := tmp;
@@ -284,6 +294,8 @@ Begin
   For i := 0 To high(RootFolders) Do Begin
     fRootFolders[i].RootFolder := RootFolders[i].RootFolder;
     fRootFolders[i].RootLabel := RootFolders[i].RootLabel;
+    fRootFolders[i].DiskSize := RootFolders[i].DiskSize;
+    fRootFolders[i].DiskFree := RootFolders[i].DiskFree;
     setlength(fRootFolders[i].Excludes, length(RootFolders[i].Excludes));
     For j := 0 To high(RootFolders[i].Excludes) Do Begin
       fRootFolders[i].Excludes[j] := RootFolders[i].Excludes[j];
@@ -313,16 +325,23 @@ Procedure TForm2.LCLToSettings;
 Var
   i, j: Integer;
 Begin
-  JobTempFolder := IncludeTrailingPathDelimiter(edit3.text);
+  JobTempFolder := trim(edit3.text);
+  If JobTempFolder <> '' Then JobTempFolder := IncludeTrailingPathDelimiter(JobTempFolder); // '' = Kein Temp Folder, nicht "/"
 
   setlength(RootFolders, length(fRootFolders));
   For i := 0 To high(fRootFolders) Do Begin
     RootFolders[i].RootFolder := fRootFolders[i].RootFolder;
     RootFolders[i].RootLabel := fRootFolders[i].RootLabel;
+    RootFolders[i].DiskSize := fRootFolders[i].DiskSize;
+    RootFolders[i].DiskFree := fRootFolders[i].DiskFree;
     setlength(RootFolders[i].Excludes, length(fRootFolders[i].Excludes));
     For j := 0 To high(fRootFolders[i].Excludes) Do Begin
       RootFolders[i].Excludes[j] := fRootFolders[i].Excludes[j];
     End;
+  End;
+  // Die Labels der Datensätze nach führen
+  For i := 0 To high(DataBase) Do Begin
+    RefreshDynamicContent(i);
   End;
   CopyCommanderCmd := edit4.text;
 
