@@ -22,7 +22,7 @@ Uses
 {$IFDEF Unix}
   BaseUnix,
 {$ENDIF}
-  Sockets, SysUtils, Classes, Base64, FPHttpApp, HTTPRoute, HTTPDefs, OpenSslSockets,
+  Sockets, SysUtils, Classes, Base64, FPHttpApp, HTTPRoute, HTTPDefs, SSockets, SslSockets, OpenSslSockets,
   StrUtils, Types, IniFiles, CustApp
   , DCPrijndael, DCPsha256, DCPcrypt2
   ;
@@ -69,6 +69,12 @@ Type
 
   TConnectionGuard = Class
     Procedure OnAllowConnect(Sender: TObject; ASocket: Longint; Var Allow: Boolean);
+  End;
+
+  { TRequestSSLHandler }
+
+  TRequestSSLHandler = Class(TOpenSSLSocketHandler)
+    Function Recv(Const Buffer; Count: Integer): Integer; override;
   End;
 
 Var
@@ -365,16 +371,24 @@ Begin
       SendEmptyResponce(aResponse, 500);
       Exit;
     End;
-    Filestream := TFileStream.Create(dbfilename, fmCreate Or fmOpenWrite);
+    // Erst in eine 2. Datei schreiben, sonst ist die alte Datenbank weg, wenn das Speichern fehl schlägt (z.B. Platte voll)
+    Filestream := TFileStream.Create(dbfilename + '.tmp', fmCreate Or fmOpenWrite);
     Try
-      Filestream.Write(dbString[1], length(dbString));
+      Filestream.WriteBuffer(dbString[1], length(dbString));
     Finally
       Filestream.free;
     End;
+{$IFDEF Windows}
+    DeleteFile(dbfilename); // Unter Linux ersetzt RenameFile die alte Datei
+{$ENDIF}
+    If Not RenameFile(dbfilename + '.tmp', dbfilename) Then Raise Exception.Create('unable to write ' + dbfilename);
     Log('Received db from ' + Clients[UserIndex.x].Users[UserIndex.y].Username + ' for client ' + Clients[UserIndex.x].ClientID);
   Except
-    SendEmptyResponce(aResponse, 500);
-    Exit;
+    On av: Exception Do Begin
+      Log('Error, could not store db from ' + Clients[UserIndex.x].Users[UserIndex.y].Username + ': ' + av.Message);
+      SendEmptyResponce(aResponse, 500);
+      Exit;
+    End;
   End;
   SendEmptyResponce(aResponse, 200);
 End;
@@ -734,6 +748,19 @@ Begin
   Allow := true;
 End;
 
+{ TRequestSSLHandler }
+
+(*
+ * Bricht eine Verbindung mitten in einer Anfrage ab (oder schlägt der ConnectionTimeout zu), führt fphttpserver die
+ * Anfrage trotzdem aus, der fehlende Teil ist dann undefiniert -> setDB würde die gute Datenbank überschreiben.
+ *)
+
+Function TRequestSSLHandler.Recv(Const Buffer; Count: Integer): Integer;
+Begin
+  result := Inherited Recv(Buffer, Count);
+  If result <= 0 Then Raise ESocketError.Create('connection closed before the request was complete');
+End;
+
 Begin
   (*
    * History: 0.01 - Initial version
@@ -744,6 +771,7 @@ Begin
    *          0.06 - FIX: user could get all rights via setpassword
    *                 FIX: server died when a client disconnected to early (Linux)
    *                 FIX: idle clients blocked the server
+   *                 FIX: aborted uploads destroyed the stored database
    *                 more checks for invalid requests
    *)
   Log('Filechecker server ver. 0.06');
@@ -753,6 +781,7 @@ Begin
   FpSignal(SIGPIPE, SignalHandler(SIG_IGN));
 {$ENDIF}
   ConnectionGuard := TConnectionGuard.Create;
+  TSSLSocketHandler.SetDefaultHandlerClass(TRequestSSLHandler);
   LoadSettings;
   KeepRunning := true;
   While KeepRunning Do Begin
