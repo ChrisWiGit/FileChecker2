@@ -144,6 +144,11 @@ Procedure CreateReportFile2(FileName: String;
 Function TryDoMove(index: Integer; TargetRoot, TargetFilename: String): Boolean;
 
 (*
+ * False, wenn aFilename (relativ zu Root) so nicht auf der Platte oder in der Datenbank abgelegt werden kann
+ *)
+Function IsValidFilename(Const aFilename: String): Boolean;
+
+(*
  * Aktualisiert die Dynamischen Datenfelder des TDataSet Datensatzes von Index
  *)
 Procedure RefreshDynamicContent(index: integer);
@@ -186,6 +191,9 @@ Implementation
 Uses ucopycomandercontroller, dialogs, zstream, LazUTF8
 {$IFDEF Windows}
   , LazFileUtils
+{$ENDIF}
+{$IFDEF Unix}
+  , BaseUnix
 {$ENDIF}
   ;
 
@@ -865,6 +873,37 @@ Begin
   result := true;
 End;
 
+Function IsValidFilename(Const aFilename: String): Boolean;
+Const
+  InvalidChars = [#0..#31]{$IFDEF Windows} + ['<', '>', ':', '"', '|', '?', '*']{$ENDIF};
+Var
+  i: Integer;
+Begin
+  result := (aFilename <> '') And (pos(PathDelim + '..' + PathDelim, PathDelim + FixPathDelims(aFilename) + PathDelim) = 0); // ".." verlässt die Root
+  For i := 1 To length(aFilename) Do Begin
+    If aFilename[i] In InvalidChars Then result := false;
+  End;
+End;
+
+(*
+ * True, wenn beide Namen die selbe Datei meinen und sich höchstens in der Groß- / Kleinschreibung unterscheiden
+ * (Auch unter Linux gibt es Dateisysteme, denen die Schreibweise egal ist, z.B. exFAT)
+ *)
+
+Function IsSameFile(Const aFile, bFile: String): Boolean;
+{$IFDEF Unix}
+Var
+  a, b: stat;
+{$ENDIF}
+Begin
+  result := SameFileName(aFile, bFile);
+{$IFDEF Unix}
+  If (Not result) And (UTF8LowerCase(aFile) = UTF8LowerCase(bFile)) Then Begin
+    result := (fpStat(aFile, a) = 0) And (fpStat(bFile, b) = 0) And (a.st_dev = b.st_dev) And (a.st_ino = b.st_ino);
+  End;
+{$ENDIF}
+End;
+
 Function TryDoMove(index: Integer; TargetRoot, TargetFilename: String): Boolean;
 Var
   TargetFolder, SourceName, TargetName: String;
@@ -896,7 +935,7 @@ Begin
   End;
   TargetName := TargetRoot + TargetFilename;
   // Die Datei gibt es, obwohl die Datenbank sie nicht kennt -> RenameFile würde sie unter Linux einfach überschreiben
-  If FileExists(TargetName) And (Not SameFileName(SourceName, TargetName)) Then Begin
+  If FileExists(TargetName) And (Not IsSameFile(SourceName, TargetName)) Then Begin
     ShowMessage('Error: ' + TargetName + ' already exists.');
     exit;
   End;
@@ -955,7 +994,7 @@ Begin
   End;
   // Nichts überschreiben, was inzwischen im Ziel liegt
   If FileExists(aJob.TargetRoot + aJob.TargetFilename) And
-    (Not SameFileName(aJob.RealSourceFile, aJob.TargetRoot + aJob.TargetFilename)) Then Begin
+    (Not IsSameFile(aJob.RealSourceFile, aJob.TargetRoot + aJob.TargetFilename)) Then Begin
     ErrorText := aJob.TargetRoot + aJob.TargetFilename + ' already exists';
     exit;
   End;

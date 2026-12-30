@@ -138,6 +138,10 @@ Var
 Begin
   // Do it
   If ComboBox2.ItemIndex = -1 Then exit;
+  If (Not CheckBox1.Checked) And (Edit1.text <> '') And (Not IsValidFilename(Edit1.text)) Then Begin
+    showmessage('Error, "' + Edit1.text + '" is not a valid folder name.');
+    exit;
+  End;
   removers := Nil;
   SourceFolders := Nil;
   setlength(removers, CheckListBox1.Items.Count);

@@ -403,6 +403,10 @@ Begin
   If (s <> '') And (s <> default) Then Begin
     newname := ExtractFilePath(DataBase[Selected[ListBox1.ItemIndex]].Filename);
     newname := newname + s;
+    If Not IsValidFilename(NewName) Then Begin
+      showmessage('Error, "' + s + '" is not a valid filename.');
+      exit;
+    End;
     Searcher := DataBase[Selected[ListBox1.ItemIndex]].RootLabel + ': ' + NewName;
     TryDoMove(Selected[ListBox1.ItemIndex], DataBase[Selected[ListBox1.ItemIndex]].Root, NewName);
     SortFileList(DataBase);
