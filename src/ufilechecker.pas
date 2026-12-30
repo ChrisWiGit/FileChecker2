@@ -218,6 +218,9 @@ Begin
   result := StringReplace(Input, '+', '++', [rfReplaceAll]);
   result := StringReplace(result, Separator, '+9', [rfReplaceAll]);
   result := StringReplace(result, LineEnding, '+3', [rfReplaceAll]);
+  // Einzelne CR / LF (z.B. aus der Zwischenablage) würden die Zeile sonst zerteilen -> Datensatz verloren
+  result := StringReplace(result, #13, '', [rfReplaceAll]);
+  result := StringReplace(result, #10, '+3', [rfReplaceAll]);
   // TODO: weitere ?
 End;
 
@@ -401,6 +404,7 @@ Function StringToDataSet(Const aDataSet: String): TDataSet;
 Var
   sa: TStringArray;
   fs: TFormatSettings;
+  i: Integer;
 Begin
   fs := DefaultFormatSettings;
   fs.DecimalSeparator := '.';
@@ -409,6 +413,14 @@ Begin
     // Unvollständige Zeile, der Aufrufer erkennt das am leeren Root
     result := Default(TDataSet);
     exit;
+  End;
+  // Unter Linux darf ein Dateiname Tabs enthalten, in allen anderen Feldern sind sie nicht möglich
+  While length(sa) > 8 Do Begin
+    sa[0] := sa[0] + Separator + sa[1];
+    For i := 1 To high(sa) - 1 Do Begin
+      sa[i] := sa[i + 1];
+    End;
+    setlength(sa, high(sa));
   End;
 
   result.Filename := sa[0];
@@ -490,6 +502,8 @@ Var
 Begin
   // DataBase
   fn := IncludeTrailingPathDelimiter(GetAppConfigDir(false)) + 'database.db';
+  // Absturz in StoreDataBase zwischen DeleteFile und RenameFile
+  If (Not FileExists(fn)) And FileExists(fn + '.tmp') Then RenameFile(fn + '.tmp', fn);
   If Not FileExists(fn) Then exit;
   sl := TStringList.Create;
   sl.LoadFromFile(fn);
