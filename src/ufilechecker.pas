@@ -153,7 +153,12 @@ Procedure RefreshDynamicContent(index: integer);
  *)
 Function PendingJobsDoable: integer;
 
-Function ExecuteJob(Const aJob: TJob): Boolean;
+(*
+ * ErrorText = '' und False, wenn Quelle oder Ziel gerade offline sind
+ * CopyCommanderAvailable wird auf False gesetzt, wenn der Copy Commander nicht gestartet werden konnte.
+ *      Alle weiteren Jobs versuchen es dann erst gar nicht mehr (jeder Versuch dauert mehrere Sekunden)
+ *)
+Function ExecuteJob(Const aJob: TJob; Out ErrorText: String; Var CopyCommanderAvailable: Boolean): Boolean;
 
 Function JobDetailToString(aDetail: TJobDetail): String;
 
@@ -868,7 +873,8 @@ Begin
   End;
 End;
 
-Function ExecuteJob(Const aJob: TJob): Boolean;
+Function ExecuteJob(Const aJob: TJob; Out ErrorText: String;
+  Var CopyCommanderAvailable: Boolean): Boolean;
 Const
   maxTimeoutms = 10000;
 Var
@@ -877,14 +883,18 @@ Var
   atime: QWord;
 Begin
   result := false;
+  ErrorText := '';
   If Not FileExists(aJob.RealSourceFile) Then exit;
   If Not DirectoryExists(aJob.TargetRoot) Then exit;
   fp := ExtractFileDir(aJob.TargetFilename);
-  If Not ForceDirectories(aJob.TargetRoot + fp) Then exit;
+  If Not ForceDirectories(aJob.TargetRoot + fp) Then Begin
+    ErrorText := 'unable to create folder ' + aJob.TargetRoot + fp;
+    exit;
+  End;
   // Nichts überschreiben, was inzwischen im Ziel liegt
   If FileExists(aJob.TargetRoot + aJob.TargetFilename) And
     (Not SameFileName(aJob.RealSourceFile, aJob.TargetRoot + aJob.TargetFilename)) Then Begin
-    showmessage('Error, ' + aJob.TargetRoot + aJob.TargetFilename + ' already exists.');
+    ErrorText := aJob.TargetRoot + aJob.TargetFilename + ' already exists';
     exit;
   End;
   // Der Einfacher Fall, wir können verschieben
@@ -895,21 +905,22 @@ Begin
   // Past die Datei überhaupt auf das Zielverzeichnis ?
   RootIndex := GetRootIndexOf(aJob.TargetRoot);
   If RootIndex = -1 Then Begin
-    showmessage('Error, invalid target root for: ' + ExtractFileName(aJob.TargetFilename));
+    ErrorText := 'invalid target root folder ' + aJob.TargetRoot;
     exit;
   End;
   // Sollte eigentlich nicht vorkommen, schadet aber auch nicht..
   If RootFolders[RootIndex].DiskFree <= 0 Then RootFolders[RootIndex].DiskFree := GetDiskFree(RootFolders[RootIndex].RootFolder);
   // Prüfen ob die Datei überhaupt "Platz" hat ;)
   If aJob.FileSize > RootFolders[RootIndex].DiskFree Then Begin
-    showmessage('Error, not enough free diskspace on ' + RootFolders[RootIndex].RootLabel + ' to store: ' + ExtractFileName(aJob.TargetFilename));
+    ErrorText := 'not enough free diskspace on ' + RootFolders[RootIndex].RootLabel;
     exit;
   End;
   // 1. Check if Copy Commander is Running
   If Not isCopyCommanderRestAPIRunning(CopyCommanderIP, CopyCommanderPort) Then Begin
     // 1.5 Start Copy Commander
-    If Not StartCopyCommander(CopyCommanderCmd) Then Begin
-      showmessage('Error, unable to start copycommander2');
+    If CopyCommanderAvailable Then CopyCommanderAvailable := StartCopyCommander(CopyCommanderCmd);
+    If Not CopyCommanderAvailable Then Begin
+      ErrorText := 'CopyCommander2 is not available (see settings)';
       exit;
     End;
     // Try maxTimeoutms long to access to copycommander before throwing a error message
@@ -924,7 +935,8 @@ Begin
     End;
     // 1.75 Check if Copy Commander is Running -> Not Error
     If Not isCopyCommanderRestAPIRunning(CopyCommanderIP, CopyCommanderPort) Then Begin
-      showmessage('Error, copycommander2 does not respond on API');
+      ErrorText := 'CopyCommander2 does not respond on API (is it started with -enablerest -restport=' + inttostr(CopyCommanderPort) + ' ?)';
+      CopyCommanderAvailable := false;
       exit;
     End;
   End;
@@ -932,20 +944,23 @@ Begin
   Case aJob.Job Of
     jMove: Begin
         // Der Copy Commander hat behauptet, dass es geklappt hat
+        ErrorText := 'CopyCommander2 was not able to move the file';
         If Not CopyCommanderMoveFile(aJob.RealSourceFile, aJob.TargetRoot + aJob.TargetFilename) Then exit;
         // Das Prüfen wir hier noch mal Explizit
         If Not FileExists(aJob.TargetRoot + aJob.TargetFilename) Then exit;
         // Explizit auch die Dateigröße Prüfen !
         index := GetIndexOf(aJob.TargetRoot, aJob.TargetFilename);
+        ErrorText := 'the file is not in the database';
         If index = -1 Then exit;
         If GetFileSize(aJob.TargetRoot + aJob.TargetFilename) <> DataBase[index].Size Then Begin
-          Showmessage('Error, during file moving, please check validity of file: ' + aJob.TargetRoot + aJob.TargetFilename);
+          ErrorText := 'wrong file size, please check validity of file: ' + aJob.TargetRoot + aJob.TargetFilename;
           exit;
         End;
+        ErrorText := '';
         result := true;
       End;
   Else Begin
-      showmessage('Error, ' + JobDetailToString(aJob.Job) + ' not implemented in ufilechecker.ExecuteJob.');
+      ErrorText := JobDetailToString(aJob.Job) + ' not implemented in ufilechecker.ExecuteJob.';
       exit;
     End;
   End;
