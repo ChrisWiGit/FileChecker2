@@ -422,19 +422,31 @@ Begin
   result := false;
   Case aJob.Job Of
     jMove: Begin
-        // Physikalisches Verschieben der Datei
-        If Not FileExists(ajob.RealSourceFile) Then exit;
         sourceFile := aJob.SourceRoot + aJob.SourceFile;
-        sourcefolder := ExtractFileDir(sourceFile);
-        If Not ForceDirectories(sourcefolder) Then exit;
-        If Not RenameFile(ajob.RealSourceFile, sourceFile) Then exit;
+        // Physikalisches Verschieben der Datei, nur Notwendig wenn sie auch tatsächlich in den JobTempFolder verschoben wurde
+        If ajob.RealSourceFile <> sourceFile Then Begin
+          If Not FileExists(ajob.RealSourceFile) Then exit;
+          If Not DirectoryExists(aJob.SourceRoot) Then exit;
+          If FileExists(sourceFile) Then exit;
+          sourcefolder := ExtractFileDir(sourceFile);
+          If Not ForceDirectories(sourcefolder) Then exit;
+          If Not RenameFile(ajob.RealSourceFile, sourceFile) Then exit;
+        End;
         result := true;
+        // Den in AddMoveJob reservierten Platz wieder frei geben
+        index := GetRootIndexOf(aJob.TargetRoot);
+        If (index <> -1) And (aJob.TargetRoot <> aJob.SourceRoot) Then Begin
+          If RootFolders[index].DiskFree <> -1 Then
+            RootFolders[index].DiskFree := RootFolders[index].DiskFree + aJob.FileSize;
+        End;
         // Umtragen in der Datenbank
         index := GetIndexOf(aJob.TargetRoot, aJob.TargetFilename);
         If index = -1 Then exit;
         DataBase[index].Filename := aJob.SourceFile;
         DataBase[index].Root := aJob.SourceRoot;
         RefreshDynamicContent(index);
+        SortFileList(DataBase);
+        DBChanged := true;
       End;
   Else Begin
       Raise exception.Create('RevertJob, not implemented for: ' + JobDetailToString(ajob.Job));

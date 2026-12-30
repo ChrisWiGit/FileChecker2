@@ -80,7 +80,10 @@ Begin
     PendingJobs[i] := PendingJobs[i + 1];
   End;
   setlength(PendingJobs, high(PendingJobs));
-  fJobs[index].free; // Die LCL des Jobs Löschen
+  // Die LCL des Jobs Löschen, der Button der uns gerade aufruft gehört dazu -> nicht direkt .free
+  fJobs[index].Name := '';
+  fJobs[index].Visible := false;
+  Application.ReleaseComponent(fJobs[index]);
   // Alle Button Tags und die Groupboxen die danach kommen, nach führen
   t := 8;
   For i := 0 To index - 1 Do Begin
