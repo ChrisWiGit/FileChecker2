@@ -117,6 +117,7 @@ object Form9: TForm9
   object SaveDialog1: TSaveDialog
     DefaultExt = '.cdb'
     Filter = 'Compressed Database|*.cdb|All|*'
+    Options = [ofOverwritePrompt, ofEnableSizing, ofViewDetail]
     Left = 32
     Top = 48
   end

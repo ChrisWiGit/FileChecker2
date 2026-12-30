@@ -19,7 +19,7 @@ Unit Unit12;
 Interface
 
 Uses
-  Classes, SysUtils, Forms, Controls, Graphics, Dialogs, StdCtrls;
+  Classes, SysUtils, Forms, Controls, Graphics, Dialogs, StdCtrls, ufilechecker;
 
 Type
 
@@ -44,12 +44,15 @@ Type
     Procedure Button2Click(Sender: TObject);
     Procedure Button4Click(Sender: TObject);
     Procedure Button5Click(Sender: TObject);
+    Procedure Edit1KeyDown(Sender: TObject; Var Key: Word; Shift: TShiftState);
     Procedure FormCloseQuery(Sender: TObject; Var CanClose: Boolean);
     Procedure FormCreate(Sender: TObject);
   private
-    findex: integer;
+    fIndexes: TIntegers;
+    Procedure RefreshLCL;
   public
-    Procedure Init(index: integer);
+    Procedure Init(index: integer); overload;
+    Procedure Init(Const aIndexes: TIntegers); overload;
 
   End;
 
@@ -60,7 +63,7 @@ Implementation
 
 {$R *.lfm}
 
-Uses LCLType, ufilechecker;
+Uses LCLType;
 
 { TForm12 }
 
@@ -143,31 +146,60 @@ Begin
     End;
   End;
   Categories.Delete(ListBox1.ItemIndex);
-  Init(findex);
+  RefreshLCL;
+End;
+
+(*
+ * True, wenn aCategory dem Datensatz schon zugeordnet ist
+ *)
+
+Function HasCategory(aIndex: Integer; Const aCategory: String): Boolean;
+Var
+  i: Integer;
+Begin
+  result := true;
+  For i := 0 To high(DataBase[aIndex].Categories) Do Begin
+    If DataBase[aIndex].Categories[i] = aCategory Then exit;
+  End;
+  result := false;
 End;
 
 Procedure TForm12.Button4Click(Sender: TObject);
 Var
-  i: Integer;
+  i, j: Integer;
+  s: String;
 Begin
   // Add Category to dataset
-  If ListBox1.ItemIndex <> -1 Then Begin
-    // Schon zugeordnet
-    For i := 0 To high(DataBase[findex].Categories) Do Begin
-      If DataBase[findex].Categories[i] = ListBox1.Items[ListBox1.ItemIndex] Then exit;
-    End;
-    setlength(DataBase[findex].Categories, high(DataBase[findex].Categories) + 2);
-    DataBase[findex].Categories[high(DataBase[findex].Categories)] := ListBox1.Items[ListBox1.ItemIndex];
-    Init(findex);
+  If ListBox1.ItemIndex = -1 Then exit;
+  s := ListBox1.Items[ListBox1.ItemIndex];
+  For j := 0 To high(fIndexes) Do Begin
+    i := fIndexes[j];
+    If HasCategory(i, s) Then Continue;
+    setlength(DataBase[i].Categories, high(DataBase[i].Categories) + 2);
+    DataBase[i].Categories[high(DataBase[i].Categories)] := s;
     DBChanged := true;
   End;
+  RefreshLCL;
 End;
 
 Procedure TForm12.Button5Click(Sender: TObject);
+Var
+  i: Integer;
 Begin
   // Del Category from
-  If ListBox1.ItemIndex <> -1 Then Begin
-    If RemoveCategory(findex, ListBox1.Items[ListBox1.ItemIndex]) Then Init(findex);
+  If ListBox1.ItemIndex = -1 Then exit;
+  For i := 0 To high(fIndexes) Do Begin
+    RemoveCategory(fIndexes[i], ListBox1.Items[ListBox1.ItemIndex]);
+  End;
+  RefreshLCL;
+End;
+
+Procedure TForm12.Edit1KeyDown(Sender: TObject; Var Key: Word;
+  Shift: TShiftState);
+Begin
+  If key = VK_RETURN Then Begin
+    key := 0;
+    Button1.Click;
   End;
 End;
 
@@ -184,12 +216,47 @@ End;
 
 Procedure TForm12.Init(index: integer);
 Var
-  i, OldIndex: Integer;
+  Indexes: TIntegers;
 Begin
-  findex := index;
+  Indexes := Nil;
+  setlength(Indexes, 1);
+  Indexes[0] := index;
+  Init(Indexes);
+End;
+
+Procedure TForm12.Init(Const aIndexes: TIntegers);
+Begin
+  fIndexes := aIndexes;
+  RefreshLCL;
+End;
+
+Procedure TForm12.RefreshLCL;
+Var
+  i, j, OldIndex: Integer;
+  sl: TStringList;
+  s: String;
+Begin
   OldIndex := ListBox1.ItemIndex;
-  label4.caption := DataBase[index].Filename;
-  label6.caption := DataBase[index].Categories.Join(', ');
+  If length(fIndexes) = 1 Then Begin
+    label4.caption := DataBase[fIndexes[0]].Filename;
+  End
+  Else Begin
+    label4.caption := format('%d files', [length(fIndexes)]);
+  End;
+  // Alle Kategorien die mindestens einer der Dateien zugeordnet sind
+  sl := TStringList.Create;
+  For i := 0 To high(fIndexes) Do Begin
+    For j := 0 To high(DataBase[fIndexes[i]].Categories) Do Begin
+      If sl.IndexOf(DataBase[fIndexes[i]].Categories[j]) = -1 Then sl.Add(DataBase[fIndexes[i]].Categories[j]);
+    End;
+  End;
+  s := '';
+  For i := 0 To sl.Count - 1 Do Begin
+    If i <> 0 Then s := s + ', ';
+    s := s + sl[i];
+  End;
+  label6.caption := s;
+  sl.free;
   ListBox1.Clear;
   For i := 0 To Categories.Count - 1 Do Begin
     ListBox1.Items.Add(Categories[i]);

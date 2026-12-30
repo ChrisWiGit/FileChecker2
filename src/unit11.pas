@@ -147,15 +147,18 @@ End;
 Procedure TForm11.Init;
 Var
   i, t: Integer;
+  s: String;
 Begin
   For i := 0 To high(roots) Do
     roots[i].free;
   setlength(roots, length(RootFolders));
   t := Scale96ToForm(8);
   For i := 0 To high(roots) Do Begin
+    s := RootFolders[i].RootLabel;
+    If Not DirectoryExists(RootFolders[i].RootFolder) Then s := s + ' (offline)'; // Es werden die zuletzt bekannten Werte angezeigt
     Roots[i] := CreateLCLRoot(
       i,
-      RootFolders[i].RootLabel,
+      s,
       RootFolders[i].DiskFree,
       RootFolders[i].DiskSize,
       t);

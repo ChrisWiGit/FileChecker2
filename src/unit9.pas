@@ -111,7 +111,7 @@ Procedure TForm9.CompareWithDatabase(Const aName: String;
 Var
   LoadedDataBase: TDataSets;
   LoadedDataBaseFiles: TFileList;
-  i, cnt: Integer;
+  i, j, cnt: Integer;
 Begin
   LoadedDataBase := Nil;
   setlength(LoadedDataBase, aDatabase.Count);
@@ -136,7 +136,11 @@ Begin
     SortFileList(DataBase);
     For i := 0 To high(DataBase) Do Begin
       RefreshDynamicContent(i);
+      For j := 0 To high(DataBase[i].Categories) Do Begin
+        If Categories.IndexOf(DataBase[i].Categories[j]) = -1 Then Categories.Add(DataBase[i].Categories[j]);
+      End;
     End;
+    Categories.Sort;
     DBChanged := true;
     ModalResult := mrOK;
     exit;

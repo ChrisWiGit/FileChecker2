@@ -64,6 +64,7 @@ Type
     MenuItem3: TMenuItem;
     MenuItem4: TMenuItem;
     MenuItem5: TMenuItem;
+    MenuItem6: TMenuItem;
     PopupMenu1: TPopupMenu;
     Separator1: TMenuItem;
     Separator2: TMenuItem;
@@ -237,6 +238,7 @@ Begin
   If form5.ShowModal = mrOK Then Begin
     form5.LCLToDataSet(Selected[ListBox1.ItemIndex]);
   End;
+  StoreChanges;
 End;
 
 Procedure TForm1.ListBox1KeyDown(Sender: TObject; Var Key: Word;
@@ -482,8 +484,10 @@ Begin
     showmessage('Categories not available in folder mode');
     exit;
   End;
-  form12.Init(Selected[ListBox1.ItemIndex]);
+  If Not assigned(SelectionToIndexes()) Then exit;
+  form12.Init(SelectionToIndexes()); // Alle ausgewählten Dateien auf ein mal
   form12.ShowModal;
+  StoreChanges;
 End;
 
 Procedure TForm1.ListBox1ContextPopup(Sender: TObject; MousePos: TPoint;
@@ -511,6 +515,7 @@ Begin
   b := (i <> -1) And (i < SelectedCnt);
   MenuItem2.Enabled := b; // Explore to
   If b Then b := Selected[i] >= 0; // In der Verzeichnisansicht gibt es keine Datensätze
+  MenuItem6.Enabled := b;
   MenuItem3.Enabled := b;
   MenuItem1.Enabled := b;
   MenuItem4.Enabled := b;
@@ -922,6 +927,7 @@ Procedure TForm1.StoreChanges;
 Begin
   StoreDataBase;
   StorePendingJobs;
+  StoreCategories;
 End;
 
 (*

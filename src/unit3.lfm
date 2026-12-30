@@ -84,6 +84,7 @@ object Form3: TForm3
   object SaveDialog1: TSaveDialog
     DefaultExt = '.csv'
     Filter = 'CommaSeparatedFile|*.csv|All|*'
+    Options = [ofOverwritePrompt, ofEnableSizing, ofViewDetail]
     Left = 240
     Top = 48
   end
