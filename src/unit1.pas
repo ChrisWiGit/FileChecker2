@@ -301,6 +301,8 @@ Begin
 End;
 
 Procedure TForm1.MenuItem1Click(Sender: TObject);
+Var
+  Selection: TIntegers;
 Begin
   // Move Files to
   If ListBox1.ItemIndex = -1 Then exit;
@@ -309,7 +311,9 @@ Begin
     showmessage('Move Folder not implemented yet.');
     exit;
   End;
-  Form4.Init(SelectionToIndexes());
+  Selection := SelectionToIndexes();
+  If Not assigned(Selection) Then exit; // Es gibt einen ItemIndex, aber nichts ist markiert
+  Form4.Init(Selection);
   form4.ShowModal;
   // Wurde die DB geändert muss sie ggf neu sortiert werden ..
   If DBChanged Then Begin

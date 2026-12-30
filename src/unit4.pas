@@ -131,9 +131,9 @@ Var
   s, SourceFolder: String;
   removers: TIntegers;
   SourceFolders: TStringArray;
-  sl: TStringList;
 Begin
   // Do it
+  If ComboBox2.ItemIndex = -1 Then exit;
   removers := Nil;
   SourceFolders := Nil;
   setlength(removers, CheckListBox1.Items.Count);
@@ -164,7 +164,7 @@ Begin
   For i := removerscnt - 1 Downto 0 Do Begin
     // ggf. Leere Verzeichnisse löschen
     CheckListBox1.Items.Delete(removers[i]);
-    For j := i To high(fFiles) - 1 Do Begin
+    For j := removers[i] To high(fFiles) - 1 Do Begin
       fFiles[j] := fFiles[j + 1];
     End;
     setlength(fFiles, high(fFiles));
@@ -207,7 +207,6 @@ Var
   b: Boolean;
 Begin
   s := lowercase(Edit1.text);
-  If s = '' Then exit;
   StringGrid1.BeginUpdate;
   s2 := StringReplace(s, ' ', '_', [rfReplaceAll]);
   If s = '' Then Begin
@@ -246,6 +245,7 @@ Procedure TForm4.Init(Const Selection: TIntegers);
 Var
   i: Integer;
   Filedir, lf, af: String;
+  sl: TStringList;
 Begin
   faRow := -1;
   CheckBox1.Checked := false;
@@ -263,19 +263,26 @@ Begin
     CheckListBox1.Items.Add(DataBase[fFiles[i]].RootLabel + ': ' + DataBase[fFiles[i]].Filename);
     CheckListBox1.Checked[i] := true;
   End;
-  StringGrid1.BeginUpdate;
-  StringGrid1.RowCount := 0;
-  //  StringGrid1.Cells[0, 0] := '';
+  // Jedes Verzeichnis nur ein mal (Unterverzeichnisse liegen in der Datenbank zwischen den Dateien des Verzeichnisses)
+  sl := TStringList.Create;
+  sl.CaseSensitive := true;
+  sl.Sorted := true;
+  sl.Duplicates := dupIgnore;
   lf := '';
   For i := 0 To high(DataBase) Do Begin
     af := ExtractFilePath(DataBase[i].Filename);
     If lf <> af Then Begin
-      StringGrid1.RowCount := StringGrid1.RowCount + 1;
-      StringGrid1.Cells[0, StringGrid1.RowCount - 1] := af;
+      sl.Add(af);
       lf := af;
     End;
   End;
+  StringGrid1.BeginUpdate;
+  StringGrid1.RowCount := sl.Count;
+  For i := 0 To sl.Count - 1 Do Begin
+    StringGrid1.Cells[0, i] := sl[i];
+  End;
   StringGrid1.EndUpdate();
+  sl.free;
   StringGrid1.AutoSizeColumns;
   // das muss nach dem Befüllen der Stringgrid sein !
   Filedir := ExtractFileDir(DataBase[fFiles[0]].Filename);
