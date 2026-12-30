@@ -725,6 +725,7 @@ Var
   TmpTarget, SourceName: String;
   job: TJob;
   Rootindex: Integer;
+  NeedSpace: Boolean;
 Begin
   result := false;
   Rootindex := GetRootIndexOf(TargetRoot);
@@ -732,7 +733,9 @@ Begin
     showmessage('Error, invalid target root: ' + TargetRoot + ' for ' + ExtractFileName(TargetFilename));
     exit;
   End;
-  If RootFolders[Rootindex].DiskFree <> -1 Then Begin
+  // Umbenennen innerhalb der selben Root braucht keinen Platz, -1 = Unbekannt
+  NeedSpace := (TargetRoot <> DataBase[index].Root) And (RootFolders[Rootindex].DiskFree <> -1);
+  If NeedSpace Then Begin
     If RootFolders[Rootindex].DiskFree < DataBase[index].Size Then Begin
       showmessage('Error, ' + ExtractFileName(TargetFilename) + ' will not have enough space on ' + RootFolders[Rootindex].RootLabel);
       exit;
@@ -756,7 +759,7 @@ Begin
   job.TargetFilename := TargetFilename;
   job.FileSize := DataBase[index].Size;
   result := AddJob(job);
-  If result Then Begin
+  If result And NeedSpace Then Begin
     RootFolders[Rootindex].DiskFree := RootFolders[Rootindex].DiskFree - job.FileSize;
   End;
 End;
@@ -768,21 +771,21 @@ Begin
   result := false;
   // Sind wir mit der Aktuellen Root verbunden ?
   SourceName := DataBase[index].Root + DataBase[index].Filename;
+  If GetIndexOf(TargetRoot, TargetFilename) <> -1 Then Begin
+    ShowMessage('Error: ' + TargetRoot + TargetFilename + ' already exists.');
+    exit;
+  End;
   If Not FileExists(SourceName) Then Begin
     result := AddMoveJob(index, TargetRoot, TargetFilename);
     exit;
   End;
   TargetFolder := ExtractFilePath(TargetFilename);
-  // Sind wir mit dem Target Root verbunden ?
-  If Not ForceDirectories(TargetRoot + TargetFolder) Then Begin
+  // Sind wir mit dem Target Root verbunden ? (ForceDirectories alleine würde z.B. einen nicht gemounteten Mountpoint anlegen)
+  If (Not DirectoryExists(TargetRoot)) Or (Not ForceDirectories(TargetRoot + TargetFolder)) Then Begin
     result := AddMoveJob(index, TargetRoot, TargetFilename);
     exit;
   End;
   TargetName := TargetRoot + TargetFilename;
-  If GetIndexOf(TargetRoot, TargetFilename) <> -1 Then Begin
-    ShowMessage('Error: ' + TargetName + ' already exists.');
-    exit;
-  End;
   // Die Datei gibt es, obwohl die Datenbank sie nicht kennt -> RenameFile würde sie unter Linux einfach überschreiben
   If FileExists(TargetName) And (Not SameFileName(SourceName, TargetName)) Then Begin
     ShowMessage('Error: ' + TargetName + ' already exists.');
@@ -812,15 +815,12 @@ End;
 Function PendingJobsDoable: integer;
 Var
   i: Integer;
-  fp: String;
 Begin
+  // Wird zyklisch aufgerufen, darf also selbst noch keine Verzeichnisse anlegen
   result := 0;
   For i := 0 To high(PendingJobs) Do Begin
-    If FileExists(PendingJobs[i].RealSourceFile) Then Begin
-      fp := ExtractFileDir(PendingJobs[i].TargetFilename);
-      If ForceDirectories(PendingJobs[i].TargetRoot + fp) Then Begin
-        inc(result);
-      End;
+    If FileExists(PendingJobs[i].RealSourceFile) And DirectoryExists(PendingJobs[i].TargetRoot) Then Begin
+      inc(result);
     End;
   End;
 End;
@@ -835,6 +835,7 @@ Var
 Begin
   result := false;
   If Not FileExists(aJob.RealSourceFile) Then exit;
+  If Not DirectoryExists(aJob.TargetRoot) Then exit;
   fp := ExtractFileDir(aJob.TargetFilename);
   If Not ForceDirectories(aJob.TargetRoot + fp) Then exit;
   // Nichts überschreiben, was inzwischen im Ziel liegt
@@ -855,7 +856,7 @@ Begin
     exit;
   End;
   // Sollte eigentlich nicht vorkommen, schadet aber auch nicht..
-  If RootFolders[RootIndex].DiskFree = 0 Then RootFolders[RootIndex].DiskFree := GetDiskFree(RootFolders[RootIndex].RootFolder);
+  If RootFolders[RootIndex].DiskFree <= 0 Then RootFolders[RootIndex].DiskFree := GetDiskFree(RootFolders[RootIndex].RootFolder);
   // Prüfen ob die Datei überhaupt "Platz" hat ;)
   If aJob.FileSize > RootFolders[RootIndex].DiskFree Then Begin
     showmessage('Error, not enough free diskspace on ' + RootFolders[RootIndex].RootLabel + ' to store: ' + ExtractFileName(aJob.TargetFilename));
