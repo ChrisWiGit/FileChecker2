@@ -769,6 +769,18 @@ Begin
     key := 0;
     SpeedButton3.Click;
   End;
+  If key = VK_F7 Then Begin
+    key := 0;
+    SpeedButton5.Click;
+  End;
+  If key = VK_F9 Then Begin
+    key := 0;
+    SpeedButton4.Click;
+  End;
+  If key = VK_F12 Then Begin
+    key := 0;
+    SpeedButton2.Click;
+  End;
   If (ssCtrl In Shift) And (key = VK_F) Then Begin
     key := 0;
     ComboBox1.SetFocus;

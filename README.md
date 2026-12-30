@@ -20,6 +20,9 @@ To copy between different disks Filechecker2 needs CopyCommander2, set its locat
 | Key | Function |
 | --- | --- |
 | F5 | Scan root folders |
+| F7 | Show / process pending jobs |
+| F9 | Sync the database with a server or file |
+| F12 | Settings |
 | Ctrl + F | Jump to the search field |
 | Return, double click | Details of the selected file |
 | F2 | Rename |
