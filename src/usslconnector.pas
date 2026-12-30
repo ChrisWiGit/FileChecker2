@@ -472,6 +472,7 @@ Begin
   button1.ModalResult := mrOK;
   button1.Anchors := [akRight, akBottom];
   button1.Caption := 'OK';
+  button1.Default := true;
 
   button2 := TButton.Create(self);
   button2.name := 'Button2';
@@ -481,6 +482,7 @@ Begin
   button2.ModalResult := mrCancel;
   button2.Anchors := [akLeft, akBottom];
   button2.Caption := 'Cancel';
+  button2.Cancel := true;
 
   RadioGroup1 := TRadioGroup.Create(self);
   RadioGroup1.name := 'RadioGroup1';
@@ -489,18 +491,22 @@ Begin
   RadioGroup1.Left := 8;
   RadioGroup1.Width := 304;
   RadioGroup1.Height := 105;
+  RadioGroup1.Anchors := [akTop, akLeft, akRight, akBottom];
   RadioGroup1.Caption := '';
 End;
 
 Procedure TDBListQuestionForm.InitWith(Const list: TStringList);
 Var
-  i: Integer;
+  i, h: Integer;
 Begin
   RadioGroup1.Items.Clear;
   For i := 0 To list.Count - 1 Do Begin
     RadioGroup1.Items.Add(list[i]);
   End;
   If RadioGroup1.Items.Count <> 0 Then RadioGroup1.ItemIndex := 0;
+  // Es müssen immer alle Datenbanken lesbar sein
+  h := Height - RadioGroup1.Height + (list.Count + 1) * Scale96ToForm(24);
+  If h > Height Then Height := h;
 End;
 
 End.
