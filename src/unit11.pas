@@ -37,7 +37,7 @@ Type
     Procedure FormCreate(Sender: TObject);
   private
     roots: Array Of TGroupBox;
-    Function CreateLCLRoot(aLabel: String; aFree, aSize: Int64; aTop: integer): TGroupBox;
+    Function CreateLCLRoot(aIndex: integer; aLabel: String; aFree, aSize: Int64; aTop: integer): TGroupBox;
   public
     Procedure Init;
   End;
@@ -62,16 +62,14 @@ Begin
   roots := Nil;
 End;
 
-Function TForm11.CreateLCLRoot(aLabel: String; aFree, aSize: Int64;
-  aTop: integer): TGroupBox;
+Function TForm11.CreateLCLRoot(aIndex: integer; aLabel: String; aFree,
+  aSize: Int64; aTop: integer): TGroupBox;
 Var
   L: TLabel;
   p: TProgressBar;
-  ComponentName: String;
 Begin
-  ComponentName := StringReplace(aLabel, ' ', '_', [rfReplaceAll]);
   result := TGroupBox.Create(ScrollBox1);
-  result.name := 'gb' + ComponentName;
+  result.name := 'gb' + inttostr(aIndex); // Nicht das Label, darin sind Zeichen erlaubt die in .name nicht erlaubt sind
   result.Parent := ScrollBox1;
   result.Left := Scale96ToForm(8);
   result.Top := aTop;
@@ -148,17 +146,20 @@ End;
 
 Procedure TForm11.Init;
 Var
-  i: Integer;
+  i, t: Integer;
 Begin
   For i := 0 To high(roots) Do
     roots[i].free;
   setlength(roots, length(RootFolders));
+  t := Scale96ToForm(8);
   For i := 0 To high(roots) Do Begin
     Roots[i] := CreateLCLRoot(
+      i,
       RootFolders[i].RootLabel,
       RootFolders[i].DiskFree,
       RootFolders[i].DiskSize,
-      8 + i * (8 + 80));
+      t);
+    t := t + Roots[i].Height + Scale96ToForm(8);
   End;
 End;
 
