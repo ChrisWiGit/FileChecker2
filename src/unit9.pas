@@ -130,7 +130,7 @@ Begin
   m := RequestaDBAndDownloadIt(SelectedDataBase);
   Logout;
   If Not assigned(m) Then Begin
-    showmessage('Error, unable to download database.');
+    If SelectedDataBase <> '' Then showmessage('Error, unable to download database.');
     exit;
   End;
   sl := TStringList.Create;

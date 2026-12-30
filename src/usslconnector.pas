@@ -56,7 +56,7 @@ Function addUser(Username, Password: String; Rights: integer): Boolean;
 // - GetDBList
 // - Popups a dialog which DB to download
 // - Downloads the selected DB and returns it as stream
-// Nil -> Abort or error
+// Nil -> Abort or error, SelectedDataBase = '' -> Abort by user, or the user already got a error message
 Function RequestaDBAndDownloadIt(Out SelectedDataBase: String): TMemoryStream;
 
 Implementation
@@ -111,6 +111,7 @@ Begin
     url := url + ':' + Port;
   End;
   client := TFPHttpClient.Create(Nil);
+  client.ConnectTimeout := 5000; // Ist der Server nicht erreichbar, blockiert die Anwendung sonst je nach OS mehrere Minuten
   // 1. Anfrage der Challenge
   AuthHeader := 'Username ' + EncodeStringBase64(Username) + ' Client ' + EncodeStringBase64(aClientID);
   client.AddHeader('Authorization', AuthHeader);
@@ -167,8 +168,18 @@ Begin
   m := TMemoryStream.Create;
   m.Write(rndString[1], length(rndString));
   m.Position := 0;
-  Client.RequestBody := m;
-  Challengeres := Client.Post(url + '/requesttoken');
+  Try
+    Client.RequestBody := m;
+    Challengeres := Client.Post(url + '/requesttoken');
+  Except
+    On av: Exception Do Begin
+      Client.RequestBody := Nil;
+      m.free;
+      showmessage(av.Message);
+      exit;
+    End;
+  End;
+  Client.RequestBody := Nil;
   m.free;
   If client.ResponseStatusCode <> 200 Then exit;
   // 4 Antwort Akzeptiert
@@ -188,6 +199,7 @@ Begin
   // TODO: Eigentlich müsste das free und create nicht sein, aber ohne kann man Header nicht neu setzen :/
   client.free;
   client := TFPHttpClient.Create(Nil);
+  client.ConnectTimeout := 5000;
   AuthHeader := 'Bearer ' + EncodeStringBase64(Challengeres) + ' Username ' + EncodeStringBase64(Username) + ' Client ' + EncodeStringBase64(aClientID);
   client.AddHeader('Authorization', AuthHeader);
   BaseURL := url;
@@ -438,9 +450,8 @@ Begin
     f.free;
     exit;
   End;
-  result := DownloadDB(f.RadioGroup1.Items[f.RadioGroup1.ItemIndex]);
-  If assigned(result) Then
-    SelectedDataBase := f.RadioGroup1.Items[f.RadioGroup1.ItemIndex];
+  SelectedDataBase := f.RadioGroup1.Items[f.RadioGroup1.ItemIndex];
+  result := DownloadDB(SelectedDataBase);
   f.free;
 End;
 
