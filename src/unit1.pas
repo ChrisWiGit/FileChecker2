@@ -121,6 +121,7 @@ Type
     Procedure StoreWindowSize;
 
     Procedure StoreChanges;
+    Function AskUser(aText: String; aFlags: Longint): Boolean;
     Procedure ShowInfo(aText: String);
     Procedure QueryPendingJobs;
     Function CursorToPanelIndex: integer;
@@ -446,8 +447,8 @@ Begin
   Else Begin
     fn := format('%d files', [length(DelList)]);
   End;
-  If Application.MessageBox(pchar(format('Delete %s (%s) from disk ?' + LineEnding + LineEnding + 'This can not be undone.', [fn, FileSizeToString(fs)])),
-    'Question', MB_ICONWARNING Or MB_YESNO Or MB_DEFBUTTON2) <> ID_YES Then exit;
+  If Not AskUser(format('Delete %s (%s) from disk ?' + LineEnding + LineEnding + 'This can not be undone.', [fn, FileSizeToString(fs)]),
+    MB_ICONWARNING Or MB_YESNO Or MB_DEFBUTTON2) Then exit;
   fs := 0;
   // 1. Die Selected Indexe müssen absteigend sein, sonst kommt es beim Löschen zu komischen dingen
   DelList.sort(true);
@@ -709,7 +710,7 @@ Begin
     key := 0;
     If trim(ComboBox1.Text) = '' Then exit;
     If ComboBox1.Items.IndexOf(ComboBox1.Text) <> -1 Then exit; // Schon gespeichert
-    If Application.MessageBox(pchar('Add "' + ComboBox1.Text + '" to query history ?'), 'Question', MB_ICONQUESTION Or MB_YESNO) = ID_YES Then Begin
+    If AskUser('Add "' + ComboBox1.Text + '" to query history ?', MB_ICONQUESTION Or MB_YESNO) Then Begin
       ComboBox1.Items.Add(ComboBox1.Text);
       StoreQueryHistory;
     End;
@@ -750,10 +751,10 @@ Begin
   form2.SettingsToLCL();
   If form2.ShowModal = mrOK Then Begin
     form2.LCLToSettings;
-    StoreSettings();
     StoreChanges; // Durch geänderte Root Folder können sich Datenbank und Jobs auch geändert haben
     LoadQueryHistory();
     ComboBox1Change(Nil); // Die Labels können sich geändert haben
+    StoreSettings();
   End;
   UpdateConnectedRoots;
 End;
@@ -933,9 +934,29 @@ End;
 
 Procedure TForm1.StoreChanges;
 Begin
-  StoreDataBase;
-  StorePendingJobs;
-  StoreCategories;
+  Try
+    StoreDataBase;
+    StorePendingJobs;
+    StoreCategories;
+  Except
+    // Z.B. Platte voll, es muss trotzdem weiter gehen: der Aufrufer muss die Suchergebnisse noch neu aufbauen,
+    // sonst zeigen diese auf die falschen Datensätze
+    On av: Exception Do Begin
+      showmessage('Error, could not store the changes: ' + av.Message);
+    End;
+  End;
+End;
+
+(*
+ * Application.MessageBox erhöht Application.ModalLevel nicht -> der Timer würde seine Frage nach den Jobs darüber legen
+ * Werden dabei Jobs abgebrochen, ändert sich die Datenbank und die Indexe des Aufrufers sind nicht mehr gültig.
+ *)
+
+Function TForm1.AskUser(aText: String; aFlags: Longint): Boolean;
+Begin
+  Timer1.Enabled := false;
+  result := Application.MessageBox(pchar(aText), 'Question', aFlags) = ID_YES;
+  Timer1.Enabled := true;
 End;
 
 (*
@@ -953,7 +974,7 @@ Begin
   If Application.ModalLevel > 0 Then exit; // Nicht in einen anderen Dialog (z.B. Scan, Settings) hinein fragen
   If PendingJobsDoable <> 0 Then Begin
     ReportPendingJobsDoable := false;
-    If Application.MessageBox('At least one pending job could be executed, start jobs now ?', 'Question', MB_ICONQUESTION Or MB_YESNO) = ID_YES Then Begin
+    If AskUser('At least one pending job could be executed, start jobs now ?', MB_ICONQUESTION Or MB_YESNO) Then Begin
       SpeedButton5.Click;
     End;
   End;
