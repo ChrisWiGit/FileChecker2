@@ -7,6 +7,26 @@ Filechecker2 is a tool to keep track of / move / work with files stored at multi
 ![](preview.png)
 
 
+## First steps
+
+1. Open the settings (button on the upper right) and add your root folders (e.g. one for each disk). The files of a root folder stay searchable even if the disk is not connected.
+2. Press F5 to scan the root folders, then "Apply changes to database".
+3. Type in the search field to find your files. Hold the mouse over the search field to see all search patterns.
+
+If a disk is not connected, moving or renaming a file creates a pending job. The jobs can be executed as soon as all needed disks are connected.
+
+To copy between different disks Filechecker2 needs CopyCommander2, set its location in the settings.
+
+| Key | Function |
+| --- | --- |
+| F5 | Scan root folders |
+| Ctrl + F | Jump to the search field |
+| Return, double click | Details of the selected file |
+| F2 | Rename |
+| F6 | Move |
+| Del, F8 | Delete from disk |
+| Escape | Back to the search field |
+
 ## What needs to be done to compile Filechecker2
 
 To be able to compile the code you need the [Lazarus-IDE](https://www.lazarus-ide.org)

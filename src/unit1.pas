@@ -1,7 +1,7 @@
 (******************************************************************************)
 (* FileChecker2                                                    26.12.2026 *)
 (*                                                                            *)
-(* Version     : 0.02                                                         *)
+(* Version     : 0.03                                                         *)
 (*                                                                            *)
 (* Author      : Uwe Schächterle (Corpsman)                                   *)
 (*                                                                            *)
@@ -26,6 +26,14 @@
 (*                                                                            *)
 (* History     : 0.01 - Initial version                                       *)
 (*               0.02 - FIX AV when labels contain spaces                     *)
+(*               0.03 - FIX: files got lost / overwritten when moving         *)
+(*                      FIX: move dialog moved the wrong files                *)
+(*                      FIX: comments, categories, search with umlauts        *)
+(*                      FIX: jobs for offline root folders                    *)
+(*                      ADD: change existing root folders                     *)
+(*                      ADD: scan with progress and cancel                    *)
+(*                      ADD: import compressed database                       *)
+(*                      ADD: improve usability of all dialogs                 *)
 (*                                                                            *)
 (******************************************************************************)
 (*  Silk icon set 1.3 used                                                    *)
@@ -184,7 +192,7 @@ Var
 Begin
   aDir := ExtractFileDir(ParamStr(0));
   SetCurrentDir(aDir);
-  Caption := 'Filechecker 2 ver. 0.02, by Corpsman, www.Corpsman.de';
+  Caption := 'Filechecker 2 ver. 0.03, by Corpsman, www.Corpsman.de';
   ResultsAsFolders := false;
   Categories := TStringList.Create;
   IniFile := TIniFile.Create(GetAppConfigFile(false, true));
