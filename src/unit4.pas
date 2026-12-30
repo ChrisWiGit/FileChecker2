@@ -35,6 +35,8 @@ Type
     CheckListBox1: TCheckListBox;
     ComboBox2: TComboBox;
     Edit1: TEdit;
+    Label1: TLabel;
+    Label2: TLabel;
     StringGrid1: TStringGrid;
     Procedure Button1Click(Sender: TObject);
     Procedure Button2Click(Sender: TObject);
@@ -99,6 +101,8 @@ End;
 Procedure TForm4.FormCreate(Sender: TObject);
 Begin
   caption := 'Move';
+  Constraints.MinHeight := Height;
+  Constraints.MinWidth := Width;
 End;
 
 Procedure TForm4.FormShow(Sender: TObject);
@@ -127,7 +131,7 @@ End;
 
 Procedure TForm4.Button3Click(Sender: TObject);
 Var
-  i, removerscnt, j: Integer;
+  i, removerscnt, j, cnt: Integer;
   s, SourceFolder: String;
   removers: TIntegers;
   SourceFolders: TStringArray;
@@ -138,9 +142,11 @@ Begin
   SourceFolders := Nil;
   setlength(removers, CheckListBox1.Items.Count);
   removerscnt := 0;
+  cnt := 0;
   CheckListBox1.Items.BeginUpdate;
   For i := 0 To CheckListBox1.Items.Count - 1 Do Begin
     If CheckListBox1.Checked[i] Then Begin
+      inc(cnt);
       If CheckBox1.Checked Then Begin
         s := ExtractFilePath(DataBase[fFiles[i]].Filename);
       End
@@ -188,16 +194,17 @@ Begin
     End;
   End;
   CheckListBox1.Items.EndUpdate;
+  If cnt = 0 Then showmessage('No files selected.');
   // Nichts mehr da -> Raus
   If CheckListBox1.Items.Count = 0 Then Button4.Click;
 End;
 
 Procedure TForm4.CheckBox1Click(Sender: TObject);
 Begin
-  If CheckBox1.Checked Then Begin
-    edit1.text := '';
-    StringGrid1.RowCount := 0;
-  End;
+  // Die Eingaben bleiben stehen, falls der User es sich noch mal anders überlegt
+  Edit1.Enabled := Not CheckBox1.Checked;
+  Label2.Enabled := Not CheckBox1.Checked;
+  StringGrid1.Enabled := Not CheckBox1.Checked;
 End;
 
 Procedure TForm4.Edit1Change(Sender: TObject);
@@ -254,7 +261,8 @@ Begin
   For i := 0 To high(RootFolders) Do Begin
     ComboBox2.Items.Add(RootFolders[i].RootLabel);
   End;
-  ComboBox2.ItemIndex := 0; // TODO: ggf einen besseren Index wählen..
+  // Meistens soll nur das Verzeichnis geändert werden, also ist die aktuelle Root die beste Vorauswahl
+  ComboBox2.ItemIndex := max(0, GetRootIndexOf(DataBase[Selection[0]].Root));
 
   // Die Dateien, welche es zu verschieben gillt
   CheckListBox1.Clear;
