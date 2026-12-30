@@ -177,7 +177,7 @@ Function DirIsEmpty(aDir: String): Boolean;
 
 Implementation
 
-Uses ucopycomandercontroller, dialogs, zstream
+Uses ucopycomandercontroller, dialogs, zstream, LazUTF8
 {$IFDEF Windows}
   , LazFileUtils
 {$ENDIF}
@@ -849,8 +849,9 @@ Procedure RefreshDynamicContent(index: integer);
 Begin
   If (index < 0) Or (index > high(DataBase)) Then exit;
   DataBase[index].RootLabel := RootFolderToRootLabel(DataBase[index].Root);
-  DataBase[index].lRootlabel := lowercase(DataBase[index].RootLabel);
-  DataBase[index].lFilename := lowercase(DataBase[index].Filename);
+  // UTF8LowerCase, weil lowercase nur A..Z kann und z.B. Umlaute damit nicht gefunden werden
+  DataBase[index].lRootlabel := UTF8LowerCase(DataBase[index].RootLabel);
+  DataBase[index].lFilename := UTF8LowerCase(DataBase[index].Filename);
 End;
 
 Function PendingJobsDoable: integer;
@@ -963,7 +964,7 @@ Begin
   Availables := Nil;
   setlength(Availables, length(AvailableRoots));
   For i := 0 To high(AvailableRoots) Do Begin
-    Availables[i] := LowerCase(AvailableRoots[i]);
+    Availables[i] := UTF8LowerCase(AvailableRoots[i]);
   End;
   setlength(result, length(DataBase));
   cnt := 0;

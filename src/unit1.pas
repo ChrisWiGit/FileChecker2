@@ -121,7 +121,7 @@ Implementation
 
 {$R *.lfm}
 
-Uses LCLType, math, lclintf
+Uses LCLType, math, lclintf, LazUTF8
   , unit2 // Settings
   , unit3 // Scan RootFolder Dialog
   , unit4 // Move Files Dialog
@@ -239,6 +239,7 @@ Begin
   //    exit;
   //  End;
   If ListBox1.Count = 0 Then exit;
+  If ListBox1.ItemIndex = -1 Then ListBox1.ItemIndex := 0;
   If ListBox1.items[ListBox1.ItemIndex] = SearchInfo Then exit;
   // Backup eines ggf selected state
   OldSelectedStart := -1;
@@ -335,6 +336,7 @@ Begin
   If Selected[ListBox1.ItemIndex] < 0 Then Begin
     // Explore to a selected folder
     s := ListBox1.items[ListBox1.ItemIndex];
+    s := copy(s, 1, LastDelimiter('(', s) - 2); // Die Anzahl " (<n>)" abschneiden
     rootLabel := trim(copy(s, 1, pos(':', s) - 1));
     folder := trim(copy(s, pos(':', s) + 1, length(s)));
     folder := RootLabelToRootFolder(rootLabel) + folder;
@@ -344,7 +346,11 @@ Begin
     fn := DataBase[Selected[ListBox1.ItemIndex]].Root + DataBase[Selected[ListBox1.ItemIndex]].Filename;
     folder := ExtractFileDir(fn);
   End;
-  openurl(folder);
+  If Not DirectoryExists(folder) Then Begin
+    showmessage('Error, "' + folder + '" is not available.');
+    exit;
+  End;
+  OpenDocument(folder);
 End;
 
 Procedure TForm1.MenuItem3Click(Sender: TObject);
@@ -450,12 +456,13 @@ Procedure TForm1.ComboBox1Change(Sender: TObject);
 Var
   Root: String;
   filename, // Der lowercase Filename
-  filename2, // der Lowercase filename mit " " -> "_"
-  LastFolder: String;
+  filename2: String; // der Lowercase filename mit " " -> "_"
+  Folders: TStringList; // Alle gefundenen Verzeichnisse, .Objects = Anzahl der Dateien darin
 
   Procedure AddEntryToList(index: integer);
   Var
-    s, folder, FileFolder, p, n: String;
+    folder, FileFolder: String;
+    i: Integer;
   Begin
     If ResultsAsFolders Then Begin
       SelectedFileSize := SelectedFileSize + DataBase[index].Size;
@@ -472,23 +479,16 @@ Var
       End;
       folder := DataBase[index].RootLabel + ': ' + FileFolder;
       (*
-       * Zum Glück sind die Datensätze sortiert, eine pos Prüfung über die Listbox
-       * wäre hier rechenzeit technisch tödlich..
+       * Die Datensätze sind nur nach Dateinamen sortiert, gibt es ein Verzeichnis in mehreren Roots wechseln
+       * diese sich ab. Die Liste ist sortiert, eine pos Prüfung über die Listbox wäre hier rechenzeit technisch
+       * tödlich..
        *)
-      If folder = LastFolder Then Begin
-        s := ListBox1.Items[ListBox1.Items.Count - 1];
-        p := copy(s, 1, pos('(', s));
-        delete(s, 1, length(p));
-        n := copy(s, 1, pos(')', s) - 1);
-        s := p + inttostr(strtointdef(n, 0) + 1) + ')';
-        ListBox1.Items[ListBox1.Items.Count - 1] := s;
-        exit;
+      If Folders.Find(folder, i) Then Begin
+        Folders.Objects[i] := TObject(PtrInt(Folders.Objects[i]) + 1);
+      End
+      Else Begin
+        Folders.AddObject(folder, TObject(PtrInt(1)));
       End;
-      LastFolder := Folder;
-      // If pos(folder, listbox1.Items.Text) <> 0 Then exit;
-      Selected[SelectedCnt] := -1;
-      inc(SelectedCnt);
-      ListBox1.Items.Add(folder + ' (1)');
     End
     Else Begin
       Selected[SelectedCnt] := index;
@@ -521,7 +521,7 @@ Var
   Begin
     For i := 0 To high(DataBase) Do Begin
       // Kommentar Matcht nicht
-      If (filename <> '*') And (pos(filename, lowercase(DataBase[i].Comment)) = 0) Then Continue;
+      If (filename <> '*') And (pos(filename, UTF8LowerCase(DataBase[i].Comment)) = 0) Then Continue;
 
       // TODO: weitere Checks ?
       AddEntryToList(i);
@@ -538,7 +538,7 @@ Var
       If Not assigned(DataBase[i].Categories) Then Continue;
       res := false;
       For j := 0 To high(DataBase[i].Categories) Do Begin
-        If pos(filename, lowercase(DataBase[i].Categories[j])) <> 0 Then res := true;
+        If (filename = '*') Or (pos(filename, UTF8LowerCase(DataBase[i].Categories[j])) <> 0) Then res := true;
       End;
       If Not res Then Continue;
       // TODO: weitere Checks ?
@@ -548,8 +548,9 @@ Var
 
 Var
   s: String;
+  i: Integer;
 Begin
-  s := lowercase(trim(ComboBox1.Text));
+  s := UTF8LowerCase(trim(ComboBox1.Text));
   ListBox1.Items.BeginUpdate;
   ListBox1.Clear;
   SelectedCnt := 0;
@@ -582,7 +583,9 @@ Begin
     ListBox1.Items.EndUpdate;
     exit;
   End;
-  LastFolder := '';
+  Folders := TStringList.Create;
+  Folders.CaseSensitive := true;
+  Folders.Sorted := true;
 
   Case Root Of
     // Sonder Such Sachen
@@ -594,6 +597,12 @@ Begin
       SearchForFiles;
     End;
   End;
+  For i := 0 To Folders.Count - 1 Do Begin
+    Selected[SelectedCnt] := -1;
+    inc(SelectedCnt);
+    ListBox1.Items.Add(Folders[i] + ' (' + inttostr(PtrInt(Folders.Objects[i])) + ')');
+  End;
+  Folders.free;
 
   ListBox1.Items.EndUpdate;
   If IniFile.ReadBool('Search', 'AlwaysJumpToLast', false) Then Begin
@@ -696,7 +705,12 @@ Begin
         StatusBar1.Invalidate;
       End;
     PanelIndexOpenTmpFolder: Begin
-        OpenURL(JobTempFolder);
+        If DirectoryExists(JobTempFolder) Then Begin
+          OpenDocument(JobTempFolder);
+        End
+        Else Begin
+          showmessage('Error, the job temp folder is not set or not available, see settings.');
+        End;
       End;
     PanelIndexRootsInfo: Begin
         form11.Init;
@@ -788,7 +802,7 @@ End;
 
 Procedure TForm1.QueryPendingJobs;
 Begin
-  If Form4.Visible Then exit;
+  If Application.ModalLevel > 0 Then exit; // Nicht in einen anderen Dialog (z.B. Scan, Settings) hinein fragen
   If PendingJobsDoable <> 0 Then Begin
     ReportPendingJobsDoable := false;
     If Application.MessageBox('At least one pending job could be executed, start jobs now ?', 'Question', MB_ICONQUESTION Or MB_YESNO) = ID_YES Then Begin
