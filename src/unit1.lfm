@@ -157,6 +157,67 @@ object Form1: TForm1
     OnChange = ComboBox1Change
     OnKeyDown = ComboBox1KeyDown
   end
+  object Panel1: TPanel
+    Left = 8
+    Height = 520
+    Top = 48
+    Width = 784
+    Anchors = [akTop, akLeft, akRight, akBottom]
+    BevelOuter = bvNone
+    BorderStyle = bsSingle
+    ClientHeight = 516
+    ClientWidth = 780
+    Color = clWindow
+    ParentBackground = False
+    ParentColor = False
+    TabOrder = 2
+    Visible = False
+    object Label1: TLabel
+      AnchorSideLeft.Control = Panel1
+      AnchorSideLeft.Side = asrCenter
+      AnchorSideBottom.Control = Label2
+      Left = 369
+      Height = 16
+      Top = 230
+      Width = 42
+      Anchors = [akLeft, akBottom]
+      BorderSpacing.Bottom = 12
+      Caption = 'Label1'
+      Font.Color = clWindowText
+      Font.Style = [fsBold]
+      ParentColor = False
+      ParentFont = False
+    end
+    object Label2: TLabel
+      AnchorSideLeft.Control = Panel1
+      AnchorSideLeft.Side = asrCenter
+      AnchorSideTop.Control = Panel1
+      AnchorSideTop.Side = asrCenter
+      Left = 369
+      Height = 16
+      Top = 250
+      Width = 42
+      Caption = 'Label2'
+      Font.Color = clWindowText
+      ParentColor = False
+      ParentFont = False
+    end
+    object Button1: TButton
+      AnchorSideLeft.Control = Panel1
+      AnchorSideLeft.Side = asrCenter
+      AnchorSideTop.Control = Label2
+      AnchorSideTop.Side = asrBottom
+      Left = 353
+      Height = 32
+      Top = 282
+      Width = 75
+      AutoSize = True
+      BorderSpacing.Top = 16
+      BorderSpacing.InnerBorder = 6
+      Caption = 'Button1'
+      TabOrder = 0
+    end
+  end
   object ImageList1: TImageList
     Left = 64
     Top = 64

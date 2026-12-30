@@ -34,6 +34,7 @@
 (*                      ADD: scan with progress and cancel                    *)
 (*                      ADD: import compressed database                       *)
 (*                      ADD: improve usability of all dialogs                 *)
+(*                      ADD: guide through the first start                    *)
 (*                                                                            *)
 (******************************************************************************)
 (*  Silk icon set 1.3 used                                                    *)
@@ -63,8 +64,11 @@ Type
   { TForm1 }
 
   TForm1 = Class(TForm)
+    Button1: TButton;
     ComboBox1: TComboBox;
     ImageList1: TImageList;
+    Label1: TLabel;
+    Label2: TLabel;
     ListBox1: TListBox;
     LTCPComponent1: TLTCPComponent;
     MenuItem1: TMenuItem;
@@ -73,6 +77,7 @@ Type
     MenuItem4: TMenuItem;
     MenuItem5: TMenuItem;
     MenuItem6: TMenuItem;
+    Panel1: TPanel;
     PopupMenu1: TPopupMenu;
     Separator1: TMenuItem;
     Separator2: TMenuItem;
@@ -123,6 +128,7 @@ Type
     Procedure StoreChanges;
     Function AskUser(aText: String; aFlags: Longint): Boolean;
     Procedure ShowInfo(aText: String);
+    Procedure ShowNextStep;
     Procedure QueryPendingJobs;
     Function CursorToPanelIndex: integer;
   public
@@ -233,6 +239,7 @@ Begin
   If FormShowOnce Then Begin
     FormShowOnce := false;
     ComboBox1.SetFocus;
+    If Button1.IsVisible Then Button1.SetFocus; // Es gibt noch nichts zum Suchen
     QueryPendingJobs;
   End;
 End;
@@ -639,22 +646,14 @@ Begin
   ListBox1.Clear;
   SelectedCnt := 0;
   SelectedFileSize := 0;
-  If trim(s) = '' Then Begin
+  If (trim(s) = '') Or (Not assigned(RootFolders)) Or (Not assigned(DataBase)) Then Begin
     UpdateSelectedState;
-    If Not assigned(RootFolders) Then Begin
-      ShowInfo('No root folders defined, please open the settings (button on the upper right) and add at least one.');
-    End
-    Else Begin
-      If Not assigned(DataBase) Then Begin
-        ShowInfo('The database is empty, please scan the root folders (F5).');
-      End
-      Else Begin
-        ShowInfo(format('Enter at least %d chars to start search, or * to show all files', [SearchCharBorder]));
-      End;
-    End;
     ListBox1.Items.EndUpdate;
+    ShowNextStep;
     exit;
   End;
+  ListBox1.Visible := true;
+  Panel1.Visible := false;
   // Wir durchsuchen die Datenbank ;)
   If length(Selected) <> length(DataBase) Then Begin
     setlength(Selected, length(DataBase));
@@ -726,6 +725,7 @@ Begin
     key := VK_TAB;
   End;
   If key = VK_TAB Then Begin
+    If Button1.IsVisible Then Button1.SetFocus;
     If ListBox1.Items.Count <> 0 Then Begin
       ListBox1.SetFocus;
       ListBox1.ItemIndex := 0;
@@ -983,6 +983,47 @@ Procedure TForm1.ShowInfo(aText: String);
 Begin
   SearchInfo := aText;
   ListBox1.Items.Add(SearchInfo);
+End;
+
+(*
+ * Solange nichts gesucht wird, steht anstatt der Suchergebnisse da, was als nächstes zu tun ist
+ *)
+
+Procedure TForm1.ShowNextStep;
+Begin
+  Button1.Visible := true;
+  Label2.Alignment := taCenter;
+  If Not assigned(RootFolders) Then Begin
+    Label1.Caption := 'Welcome to Filechecker 2';
+    Label2.Caption := 'Step 1 of 2: add the folders you want to keep track of, e.g. one for each disk.' + LineEnding +
+      'Select a folder, give it a label and press "Add".' + LineEnding +
+      'The files can be found even if the disk is not connected.';
+    Button1.Caption := 'Open settings (F12)';
+    Button1.OnClick := @SpeedButton2Click;
+  End
+  Else If Not assigned(DataBase) Then Begin
+    Label1.Caption := 'The database is empty';
+    Label2.Caption := 'Step 2 of 2: scan the root folders and apply the changes to the database.' + LineEnding +
+      'The files on the disks will not be changed.';
+    Button1.Caption := 'Scan root folders (F5)';
+    Button1.OnClick := @SpeedButton3Click;
+  End
+  Else Begin
+    Button1.Visible := false;
+    Label1.Caption := 'What are you looking for ?';
+    Label2.Alignment := taLeftJustify;
+    Label2.Caption :=
+      format('Enter at least %d chars of a file or folder name, or one of these:', [SearchCharBorder]) + LineEnding + LineEnding +
+      '*  -  all files' + LineEnding +
+      RootFolders[0].RootLabel + ':*  -  all files of a root folder' + LineEnding +
+      RootFolders[0].RootLabel + ':<filename>  -  search only in this root folder' + LineEnding +
+      'cat:<category>  -  files with this category' + LineEnding +
+      'comment:<text>  -  files with this text in the comment';
+  End;
+  // Was nicht mehr sichtbar ist, darf auch nicht den Fokus behalten
+  If (ActiveControl = ListBox1) Or ((ActiveControl = Button1) And (Not Button1.Visible)) Then ActiveControl := ComboBox1;
+  Panel1.Visible := true;
+  ListBox1.Visible := false;
 End;
 
 Procedure TForm1.QueryPendingJobs;

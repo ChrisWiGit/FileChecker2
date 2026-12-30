@@ -153,6 +153,8 @@ Procedure TForm2.Button3Click(Sender: TObject);
 Begin
   If SelectDirectoryDialog1.Execute Then Begin
     edit1.text := IncludeTrailingPathDelimiter(SelectDirectoryDialog1.FileName);
+    // Der Verzeichnisname ist ein brauchbarer Vorschlag
+    If trim(edit2.text) = '' Then edit2.text := ExtractFileName(ExcludeTrailingPathDelimiter(edit1.text));
   End;
 End;
 
@@ -414,6 +416,7 @@ Begin
   edit7.text := IniFile.ReadString('Server', 'Port', '8443');
   edit10.text := IniFile.ReadString('Server', 'Username', '');
   edit9.text := IniFile.ReadString('Server', 'Password', '');
+  If Not assigned(RootFolders) Then ActiveControl := Edit1; // Ohne Root Folder geht nichts
 End;
 
 (*
