@@ -111,6 +111,7 @@ Type
     Procedure LoadWindowSize;
     Procedure StoreWindowSize;
 
+    Procedure StoreChanges;
     Procedure ShowInfo(aText: String);
     Procedure QueryPendingJobs;
     Function CursorToPanelIndex: integer;
@@ -339,6 +340,7 @@ Begin
   If DBChanged Then Begin
     SortFileList(DataBase);
   End;
+  StoreChanges;
   ComboBox1Change(Nil); // Die Suchergebnisse müssen ggf angepasst werden
   UpdatePendingJobs; // Falls Jobs entstanden sind muss das auch angezeigt werden
   // Wenn aus all den Aktionen Jobs entstanden sind, dann gleich den Job Dialog starten
@@ -393,6 +395,7 @@ Begin
     Searcher := DataBase[Selected[ListBox1.ItemIndex]].RootLabel + ': ' + NewName;
     TryDoMove(Selected[ListBox1.ItemIndex], DataBase[Selected[ListBox1.ItemIndex]].Root, NewName);
     SortFileList(DataBase);
+    StoreChanges;
     // Ansicht neu Laden
     ComboBox1Change(Nil);
     // Neuen Datensatz auswählen
@@ -458,6 +461,7 @@ Begin
       e := e + fn + LineEnding;
     End;
   End;
+  StoreChanges;
   ComboBox1Change(Nil); // ggf neu Triggern der Suche
   UpdateSelectedState(); // Auf jeden Fall die DB info aktualisieren ;)
   If e <> '' Then Begin
@@ -758,6 +762,7 @@ Begin
   // Scan Root Folders
   form3.Init;
   form3.ShowModal;
+  StoreChanges;
   // ggf. die Suchergebnisse neu aufbauen
   ComboBox1.OnChange(ComboBox1);
   UpdateSelectedState;
@@ -768,6 +773,7 @@ Begin
   // Sync Database mit Server
   // TODO: DB integritätscheck machen -> sind tatsächlich alle Dateien in der DB da wo die DB behauptet ? das geht durch neu einlesen am einfachsten ;)
   form9.ShowModal;
+  StoreChanges;
   ComboBox1Change(Nil); // Die Suchergebnisse zeigen sonst auf falsche Datensätze
 End;
 
@@ -777,6 +783,7 @@ Begin
   If form6.visible Then exit;
   form6.Init;
   form6.ShowModal;
+  StoreChanges;
   ComboBox1Change(Nil); // Abgebrochene Jobs ändern die Datenbank
   UpdatePendingJobs; // Danach dann ..
 End;
@@ -903,6 +910,17 @@ Begin
     IniFile.WriteInteger('Window', 'Width', Width);
     IniFile.WriteInteger('Window', 'Height', Height);
   End;
+End;
+
+(*
+ * Die Dateien sind zu dem Zeitpunkt schon verschoben (z.B. in den JobTempFolder) oder gelöscht. Würde nur
+ * beim Beenden gespeichert, wüsste nach einem Absturz niemand mehr wo sie hin sollten.
+ *)
+
+Procedure TForm1.StoreChanges;
+Begin
+  StoreDataBase;
+  StorePendingJobs;
 End;
 
 (*
