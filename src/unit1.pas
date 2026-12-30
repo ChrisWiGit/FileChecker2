@@ -738,6 +738,7 @@ Begin
   If form2.ShowModal = mrOK Then Begin
     form2.LCLToSettings;
     StoreSettings();
+    StoreChanges; // Durch geänderte Root Folder können sich Datenbank und Jobs auch geändert haben
     LoadQueryHistory();
     ComboBox1Change(Nil); // Die Labels können sich geändert haben
   End;

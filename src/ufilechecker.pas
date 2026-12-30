@@ -74,6 +74,7 @@ Type
     Excludes: TStringArray; // Liste der Unterverzeichnisse, welche ignoriert werden sollem beim Scannen
     DiskSize: Int64; // Größe in Bytes der jeweiligen Festplatte 0 = Unbekannt
     DiskFree: Int64; // -1 = Unbekannt
+    OldRootFolder: String; // Nur im Settings Dialog: RootFolder vor der Änderung, '' = neu dazu gekommen
   End;
 
   TRootFolders = Array Of TRootFolder;
