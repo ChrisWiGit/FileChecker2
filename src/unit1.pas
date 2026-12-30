@@ -78,7 +78,10 @@ Type
       Shift: TShiftState);
     Procedure FormCloseQuery(Sender: TObject; Var CanClose: Boolean);
     Procedure FormCreate(Sender: TObject);
+    Procedure FormKeyDown(Sender: TObject; Var Key: Word; Shift: TShiftState);
     Procedure FormShow(Sender: TObject);
+    Procedure ListBox1ContextPopup(Sender: TObject; MousePos: TPoint;
+      Var Handled: Boolean);
     Procedure ListBox1DblClick(Sender: TObject);
     Procedure ListBox1KeyDown(Sender: TObject; Var Key: Word; Shift: TShiftState
       );
@@ -87,6 +90,7 @@ Type
     Procedure MenuItem3Click(Sender: TObject);
     Procedure MenuItem4Click(Sender: TObject);
     Procedure MenuItem5Click(Sender: TObject);
+    Procedure PopupMenu1Popup(Sender: TObject);
     Procedure SpeedButton2Click(Sender: TObject);
     Procedure SpeedButton3Click(Sender: TObject);
     Procedure SpeedButton4Click(Sender: TObject);
@@ -104,6 +108,10 @@ Type
     Procedure LoadQueryHistory;
     Procedure StoreQueryHistory;
 
+    Procedure LoadWindowSize;
+    Procedure StoreWindowSize;
+
+    Procedure ShowInfo(aText: String);
     Procedure QueryPendingJobs;
     Function CursorToPanelIndex: integer;
   public
@@ -185,7 +193,7 @@ Begin
   ReportPendingJobsDoable := true;
 
   // Do this via code, this is more save against changings of the consts ;)
-  StatusBar1.Panels[PanelIndexDataSetInfo].Width := 150;
+  StatusBar1.Panels[PanelIndexDataSetInfo].Width := 200;
   StatusBar1.Panels[PanelIndexSumFileSize].Width := 100;
   StatusBar1.Panels[PanelIndexPendingJobInfo].Width := 150;
   StatusBar1.Panels[PanelIndexRootsInfo].Width := 150;
@@ -195,12 +203,13 @@ Begin
     StatusBar1.Panels[i].Style := psOwnerDraw;
 
   LoadSettings;
+  LoadWindowSize;
   LoadQueryHistory;
   LoadPendingJobs;
   LoadCategories;
 
   LoadDataBase;
-  UpdateSelectedState;
+  ComboBox1Change(Nil); // Zeigt an, was als nächstes zu tun ist
   UpdatePendingJobs;
   UpdateConnectedRoots;
   CopyCommanderController_Init(LTCPComponent1);
@@ -268,7 +277,16 @@ Begin
   If key = VK_F6 Then MenuItem1Click(Nil);
 
   // F8 = Delete
-  If key = VK_F8 Then MenuItem4Click(Nil);
+  If (key = VK_F8) Or (key = VK_DELETE) Then MenuItem4Click(Nil);
+
+  // Return = Details
+  If key = VK_RETURN Then ListBox1DblClick(Nil);
+
+  // ESC = Zurück zur Suche
+  If key = VK_ESCAPE Then Begin
+    ComboBox1.SetFocus;
+    ComboBox1.SelectAll;
+  End;
 
   If key = VK_DOWN Then Begin
     ListBox1.ItemIndex := min(ListBox1.ItemIndex + 1, ListBox1.Count - 1);
@@ -367,7 +385,7 @@ Begin
     exit;
   End;
   default := ExtractFileName(DataBase[Selected[ListBox1.ItemIndex]].Filename);
-  s := InputBox('Rename', 'File', default);
+  s := InputBox('Rename', 'New filename:', default);
   // Bei Abbruch wird s zum Default, leerstrings sind nicht erlaubt !
   If (s <> '') And (s <> default) Then Begin
     newname := ExtractFilePath(DataBase[Selected[ListBox1.ItemIndex]].Filename);
@@ -405,6 +423,18 @@ Begin
   e := '';
   de := '';
   DelList := SelectionToIndexes();
+  If Not assigned(DelList) Then exit;
+  fs := 0;
+  For i := 0 To high(DelList) Do
+    fs := fs + DataBase[DelList[i]].Size;
+  If length(DelList) = 1 Then Begin
+    fn := '"' + DataBase[DelList[0]].Root + DataBase[DelList[0]].Filename + '"';
+  End
+  Else Begin
+    fn := format('%d files', [length(DelList)]);
+  End;
+  If Application.MessageBox(pchar(format('Delete %s (%s) from disk ?' + LineEnding + LineEnding + 'This can not be undone.', [fn, FileSizeToString(fs)])),
+    'Question', MB_ICONWARNING Or MB_YESNO Or MB_DEFBUTTON2) <> ID_YES Then exit;
   fs := 0;
   // 1. Die Selected Indexe müssen absteigend sein, sonst kommt es beim Löschen zu komischen dingen
   DelList.sort(true);
@@ -450,6 +480,37 @@ Begin
   End;
   form12.Init(Selected[ListBox1.ItemIndex]);
   form12.ShowModal;
+End;
+
+Procedure TForm1.ListBox1ContextPopup(Sender: TObject; MousePos: TPoint;
+  Var Handled: Boolean);
+Var
+  i: Integer;
+Begin
+  If MousePos.y < 0 Then exit; // Menü wurde über die Tastatur geöffnet
+  // Der Rechtsklick selbst ändert die Auswahl nicht, das Menü soll aber für die Datei gelten auf die geklickt wurde
+  i := ListBox1.ItemAtPos(MousePos, true);
+  If i = -1 Then exit;
+  If ListBox1.Selected[i] Then exit;
+  ListBox1.ClearSelection;
+  ListBox1.ItemIndex := i;
+  ListBox1.Selected[i] := true;
+End;
+
+Procedure TForm1.PopupMenu1Popup(Sender: TObject);
+Var
+  i: Integer;
+  b: Boolean;
+Begin
+  // Nur Anbieten, was auch geht
+  i := ListBox1.ItemIndex;
+  b := (i <> -1) And (i < SelectedCnt);
+  MenuItem2.Enabled := b; // Explore to
+  If b Then b := Selected[i] >= 0; // In der Verzeichnisansicht gibt es keine Datensätze
+  MenuItem3.Enabled := b;
+  MenuItem1.Enabled := b;
+  MenuItem4.Enabled := b;
+  MenuItem5.Enabled := b;
 End;
 
 Procedure TForm1.ComboBox1Change(Sender: TObject);
@@ -558,6 +619,17 @@ Begin
   SelectedFileSize := 0;
   If trim(s) = '' Then Begin
     UpdateSelectedState;
+    If Not assigned(RootFolders) Then Begin
+      ShowInfo('No root folders defined, please open the settings (button on the upper right) and add at least one.');
+    End
+    Else Begin
+      If Not assigned(DataBase) Then Begin
+        ShowInfo('The database is empty, please scan the root folders (F5).');
+      End
+      Else Begin
+        ShowInfo(format('Enter at least %d chars to start search, or * to show all files', [SearchCharBorder]));
+      End;
+    End;
     ListBox1.Items.EndUpdate;
     exit;
   End;
@@ -580,7 +652,7 @@ Begin
 
   If (filename <> '*') And (length(filename) < SearchCharBorder) Then Begin
     UpdateSelectedState;
-    ListBox1.Items.add(SearchInfo);
+    ShowInfo(format('Enter at least %d chars to start search', [SearchCharBorder]));
     ListBox1.Items.EndUpdate;
     exit;
   End;
@@ -604,6 +676,7 @@ Begin
     ListBox1.Items.Add(Folders[i] + ' (' + inttostr(PtrInt(Folders.Objects[i])) + ')');
   End;
   Folders.free;
+  If SelectedCnt = 0 Then ShowInfo('Nothing found for "' + trim(ComboBox1.Text) + '"');
 
   ListBox1.Items.EndUpdate;
   If IniFile.ReadBool('Search', 'AlwaysJumpToLast', false) Then Begin
@@ -617,6 +690,8 @@ Procedure TForm1.ComboBox1KeyDown(Sender: TObject; Var Key: Word;
 Begin
   If key = VK_RETURN Then Begin
     key := 0;
+    If trim(ComboBox1.Text) = '' Then exit;
+    If ComboBox1.Items.IndexOf(ComboBox1.Text) <> -1 Then exit; // Schon gespeichert
     If Application.MessageBox(pchar('Add "' + ComboBox1.Text + '" to query history ?'), 'Question', MB_ICONQUESTION Or MB_YESNO) = ID_YES Then Begin
       ComboBox1.Items.Add(ComboBox1.Text);
       StoreQueryHistory;
@@ -640,6 +715,7 @@ End;
 Procedure TForm1.FormCloseQuery(Sender: TObject; Var CanClose: Boolean);
 Begin
   Timer1.Enabled := false;
+  StoreWindowSize;
   StoreSettings; // Wegen den Disk informationen müssen die Settings nun immer beim Beenden gespeichert werden ..
   StoreDataBase;
   StoreQueryHistory;
@@ -664,15 +740,26 @@ Begin
   UpdateConnectedRoots;
 End;
 
+Procedure TForm1.FormKeyDown(Sender: TObject; Var Key: Word; Shift: TShiftState);
+Begin
+  If key = VK_F5 Then Begin
+    key := 0;
+    SpeedButton3.Click;
+  End;
+  If (ssCtrl In Shift) And (key = VK_F) Then Begin
+    key := 0;
+    ComboBox1.SetFocus;
+    ComboBox1.SelectAll;
+  End;
+End;
+
 Procedure TForm1.SpeedButton3Click(Sender: TObject);
 Begin
   // Scan Root Folders
   form3.Init;
   form3.ShowModal;
   // ggf. die Suchergebnisse neu aufbauen
-  If ComboBox1.text <> '' Then Begin
-    ComboBox1.OnChange(ComboBox1);
-  End;
+  ComboBox1.OnChange(ComboBox1);
   UpdateSelectedState;
 End;
 
@@ -761,10 +848,10 @@ Begin
   // Setzen des Passenden Hints als pseudo EBNF ;)
   StatusBar1.Hint := '';
   Case CursorToPanelIndex() Of
-    PanelIndexDataSetInfo: StatusBar1.Hint := '<actual selected datasets>/<num of total datasets>';
-    PanelIndexSumFileSize: StatusBar1.Hint := 'Filesize of all selected datasets';
-    PanelIndexPendingJobInfo: StatusBar1.Hint := '<num of pending jobs>';
-    PanelIndexRootsInfo: StatusBar1.Hint := '<num of visible root folders>/<num of total root folders>';
+    PanelIndexDataSetInfo: StatusBar1.Hint := '<files found>/<num of files in the database>';
+    PanelIndexSumFileSize: StatusBar1.Hint := 'Filesize of all files found';
+    PanelIndexPendingJobInfo: StatusBar1.Hint := '<num of pending jobs>, click to open the job dialog';
+    PanelIndexRootsInfo: StatusBar1.Hint := '<num of visible root folders>/<num of total root folders>, click to show details';
     PanelIndexSearchResultInfo: StatusBar1.Hint := 'toggle search results folders / files';
     PanelIndexOpenTmpFolder: StatusBar1.Hint := 'click to open tmp folder';
   End;
@@ -800,6 +887,32 @@ Begin
   For i := 0 To ComboBox1.Items.Count - 1 Do Begin
     IniFile.WriteString('Queries', 'Query' + inttostr(i), ComboBox1.Items[i]);
   End;
+End;
+
+Procedure TForm1.LoadWindowSize;
+Begin
+  Width := min(max(IniFile.ReadInteger('Window', 'Width', Width), Width), Screen.WorkAreaWidth);
+  Height := min(max(IniFile.ReadInteger('Window', 'Height', Height), Height), Screen.WorkAreaHeight);
+  If IniFile.ReadBool('Window', 'Maximized', false) Then WindowState := wsMaximized;
+End;
+
+Procedure TForm1.StoreWindowSize;
+Begin
+  IniFile.WriteBool('Window', 'Maximized', WindowState = wsMaximized);
+  If WindowState = wsNormal Then Begin
+    IniFile.WriteInteger('Window', 'Width', Width);
+    IniFile.WriteInteger('Window', 'Height', Height);
+  End;
+End;
+
+(*
+ * Zeigt anstatt der Suchergebnisse einen Hinweis an (Alle Aktionen auf der Listbox ignorieren die Zeile "SearchInfo")
+ *)
+
+Procedure TForm1.ShowInfo(aText: String);
+Begin
+  SearchInfo := aText;
+  ListBox1.Items.Add(SearchInfo);
 End;
 
 Procedure TForm1.QueryPendingJobs;
@@ -863,13 +976,18 @@ End;
 
 Procedure TForm1.UpdateSelectedState;
 Begin
-  StatusBar1.Panels[PanelIndexDataSetInfo].Text := format('%d/%d', [SelectedCnt, length(DataBase)]);
+  If ResultsAsFolders And (SelectedCnt <> 0) Then Begin
+    StatusBar1.Panels[PanelIndexDataSetInfo].Text := format('%d folder(s)', [SelectedCnt]);
+  End
+  Else Begin
+    StatusBar1.Panels[PanelIndexDataSetInfo].Text := format('%d/%d files', [SelectedCnt, length(DataBase)]);
+  End;
   StatusBar1.Panels[PanelIndexSumFileSize].Text := FileSizeToString(SelectedFileSize);
 End;
 
 Procedure TForm1.UpdatePendingJobs;
 Begin
-  StatusBar1.Panels[PanelIndexPendingJobInfo].Text := format('%d', [length(PendingJobs)]);
+  StatusBar1.Panels[PanelIndexPendingJobInfo].Text := format('%d pending jobs', [length(PendingJobs)]);
 End;
 
 Procedure TForm1.UpdateConnectedRoots;
@@ -886,7 +1004,7 @@ Begin
       RootFolders[i].DiskFree := GetDiskFree(RootFolders[i].RootFolder);
     End;
   End;
-  StatusBar1.Panels[PanelIndexRootsInfo].Text := format('%d/%d', [c, length(RootFolders)]);
+  StatusBar1.Panels[PanelIndexRootsInfo].Text := format('%d/%d roots online', [c, length(RootFolders)]);
 End;
 
 End.
