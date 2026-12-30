@@ -79,12 +79,18 @@ object Form1: TForm1
     Anchors = [akTop, akLeft, akRight, akBottom]
     ItemHeight = 0
     MultiSelect = True
+    ParentShowHint = False
     PopupMenu = PopupMenu1
+    ShowHint = True
+    Style = lbOwnerDrawFixed
     TabOrder = 1
     TopIndex = -1
     OnContextPopup = ListBox1ContextPopup
     OnDblClick = ListBox1DblClick
+    OnDrawItem = ListBox1DrawItem
     OnKeyDown = ListBox1KeyDown
+    OnResize = ListBox1Resize
+    OnShowHint = ListBox1ShowHint
   end
   object SpeedButton3: TSpeedButton
     AnchorSideRight.Control = SpeedButton5

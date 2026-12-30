@@ -35,6 +35,7 @@
 (*                      ADD: import compressed database                       *)
 (*                      ADD: improve usability of all dialogs                 *)
 (*                      ADD: guide through the first start                    *)
+(*                      ADD: show the search results in columns               *)
 (*                                                                            *)
 (******************************************************************************)
 (*  Silk icon set 1.3 used                                                    *)
@@ -60,6 +61,8 @@ Uses
   ;
 
 Type
+
+  TResultColumns = Array[0..3] Of String; // Siehe Column*
 
   { TForm1 }
 
@@ -97,8 +100,12 @@ Type
     Procedure ListBox1ContextPopup(Sender: TObject; MousePos: TPoint;
       Var Handled: Boolean);
     Procedure ListBox1DblClick(Sender: TObject);
+    Procedure ListBox1DrawItem(Control: TWinControl; Index: Integer;
+      ARect: TRect; State: TOwnerDrawState);
     Procedure ListBox1KeyDown(Sender: TObject; Var Key: Word; Shift: TShiftState
       );
+    Procedure ListBox1Resize(Sender: TObject);
+    Procedure ListBox1ShowHint(Sender: TObject; HintInfo: PHintInfo);
     Procedure MenuItem1Click(Sender: TObject);
     Procedure MenuItem2Click(Sender: TObject);
     Procedure MenuItem3Click(Sender: TObject);
@@ -129,6 +136,9 @@ Type
     Function AskUser(aText: String; aFlags: Longint): Boolean;
     Procedure ShowInfo(aText: String);
     Procedure ShowNextStep;
+    Function GetResultColumns(aIndex: Integer; Out aColumns: TResultColumns): Boolean;
+    Function GetResultColumnRect(aColumn: Integer; Const aRect: TRect): TRect;
+    Function ShortenText(aText: String; aWidth: Integer): String;
     Procedure QueryPendingJobs;
     Function CursorToPanelIndex: integer;
   public
@@ -170,6 +180,12 @@ Const
   PanelIndexSearchResultInfo = 4;
   PanelIndexOpenTmpFolder = 5;
 
+  // Die Spalten der Suchergebnisse
+  ColumnName = 0;
+  ColumnFolder = 1;
+  ColumnRoot = 2;
+  ColumnSize = 3;
+
   ImageIndexOptions = 0;
   ImageIndexSearch = 1;
   ImageIndexExploreTo = 2;
@@ -207,6 +223,7 @@ Begin
   Constraints.MinWidth := Width;
   Constraints.MinHeight := Height;
   ComboBox1.text := '';
+  ListBox1.ItemHeight := ListBox1.Canvas.TextHeight('Äg') + Scale96ToForm(3);
   ReportPendingJobsDoable := true;
 
   // Do this via code, this is more save against changings of the consts ;)
@@ -257,10 +274,59 @@ Begin
   StoreChanges;
 End;
 
+Procedure TForm1.ListBox1DrawItem(Control: TWinControl; Index: Integer;
+  ARect: TRect; State: TOwnerDrawState);
+Var
+  Columns: TResultColumns;
+  i: Integer;
+  r: TRect;
+  ts: TTextStyle;
+Begin
+  ListBox1.Canvas.FillRect(ARect);
+  If (Index < 0) Or (Index >= ListBox1.Items.Count) Then exit;
+  ts := ListBox1.Canvas.TextStyle;
+  ts.Layout := tlCenter;
+  ts.SingleLine := true;
+  If Not GetResultColumns(Index, Columns) Then Begin
+    ListBox1.Canvas.TextRect(ARect, ARect.Left + Scale96ToForm(4), ARect.Top, ListBox1.Items[Index], ts);
+    exit;
+  End;
+  For i := 0 To high(Columns) Do Begin
+    r := GetResultColumnRect(i, ARect);
+    If (i = ColumnName) And (Columns[ColumnFolder] = '') Then Begin
+      r.Right := GetResultColumnRect(ColumnFolder, ARect).Right; // Dann ist mehr Platz für den Namen
+    End;
+    If i = ColumnSize Then ts.Alignment := taRightJustify;
+    If (i = ColumnFolder) And (Not (odSelected In State)) Then Begin
+      ListBox1.Canvas.Font.Color := clGrayText;
+    End;
+    ListBox1.Canvas.TextRect(r, r.Left, r.Top, ShortenText(Columns[i], r.Width), ts);
+    If (i = ColumnFolder) And (Not (odSelected In State)) Then Begin
+      ListBox1.Canvas.Font.Color := clWindowText;
+    End;
+  End;
+End;
+
+Procedure TForm1.ListBox1Resize(Sender: TObject);
+Begin
+  ListBox1.Invalidate; // Die Spalten verschieben sich
+End;
+
+Procedure TForm1.ListBox1ShowHint(Sender: TObject; HintInfo: PHintInfo);
+Var
+  i: Integer;
+Begin
+  // Den gesamten Pfad anzeigen, in der Liste kann er abgeschnitten sein
+  i := ListBox1.ItemAtPos(HintInfo^.CursorPos, true);
+  If i = -1 Then exit;
+  HintInfo^.HintStr := ListBox1.Items[i];
+  HintInfo^.CursorRect := ListBox1.ItemRect(i);
+End;
+
 Procedure TForm1.ListBox1KeyDown(Sender: TObject; Var Key: Word;
   Shift: TShiftState);
 Var
-  OldSelectedStart, OldSelectedEnd, i: integer;
+  OldSelectedStart, OldSelectedEnd, i, PageRows: integer;
 Begin
   //  If key = VK_F6 Then Begin // Debug Löschen
   //    key := 0;
@@ -319,11 +385,16 @@ Begin
   If key = VK_END Then Begin
     ListBox1.ItemIndex := ListBox1.Items.Count - 1;
   End;
+  // Die Zeilen können höher sein als .ItemHeight (GTK2) -> der Abstand der ersten beiden zählt
+  PageRows := 1;
+  If ListBox1.Count > 1 Then Begin
+    PageRows := max(1, ListBox1.Height Div max(1, ListBox1.ItemRect(1).Top - ListBox1.ItemRect(0).Top) - 1);
+  End;
   If key = VK_PRIOR Then Begin
-    ListBox1.ItemIndex := max(ListBox1.ItemIndex - (ListBox1.Height Div ListBox1.ItemHeight - 1), 0);
+    ListBox1.ItemIndex := max(ListBox1.ItemIndex - PageRows, 0);
   End;
   If key = VK_NEXT Then Begin
-    ListBox1.ItemIndex := min(ListBox1.ItemIndex + (ListBox1.Height Div ListBox1.ItemHeight - 1), ListBox1.Count - 1);
+    ListBox1.ItemIndex := min(ListBox1.ItemIndex + PageRows, ListBox1.Count - 1);
   End;
   // Restore eines ggf Selected State
   If (ssShift In Shift) And (OldSelectedStart <> -1) Then Begin
@@ -1024,6 +1095,97 @@ Begin
   If (ActiveControl = ListBox1) Or ((ActiveControl = Button1) And (Not Button1.Visible)) Then ActiveControl := ComboBox1;
   Panel1.Visible := true;
   ListBox1.Visible := false;
+End;
+
+(*
+ * Zerlegt eine Zeile der Suchergebnisse in ihre Spalten, false = Hinweiszeile
+ *)
+
+Function TForm1.GetResultColumns(aIndex: Integer; Out aColumns: TResultColumns): Boolean;
+Var
+  s: String;
+  i: Integer;
+Begin
+  s := ListBox1.Items[aIndex];
+  result := (aIndex < SelectedCnt) And (s <> SearchInfo);
+  If Not result Then exit;
+  // "<RootLabel>: <Filename>", Label dürfen kein ":" enthalten
+  i := pos(':', s);
+  aColumns[ColumnRoot] := copy(s, 1, i - 1);
+  delete(s, 1, i + 1);
+  If Selected[aIndex] < 0 Then Begin
+    // Verzeichnisansicht: "<RootLabel>: <Folder> (<n>)"
+    i := LastDelimiter('(', s);
+    aColumns[ColumnName] := copy(s, 1, i - 2);
+    aColumns[ColumnFolder] := '';
+    aColumns[ColumnSize] := copy(s, i + 1, length(s) - i - 1) + ' file(s)';
+  End
+  Else Begin
+    aColumns[ColumnName] := ExtractFileName(s);
+    aColumns[ColumnFolder] := ExcludeTrailingPathDelimiter(ExtractFilePath(s));
+    aColumns[ColumnSize] := '';
+    // Während ein Dialog (z.B. Scan) offen ist, kann sich die Datenbank schon geändert haben
+    If (Selected[aIndex] <= high(DataBase)) And (DataBase[Selected[aIndex]].Filename = s) Then Begin
+      aColumns[ColumnSize] := FileSizeToString(DataBase[Selected[aIndex]].Size);
+    End;
+  End;
+End;
+
+Function TForm1.GetResultColumnRect(aColumn: Integer; Const aRect: TRect): TRect;
+Var
+  Space, SizeWidth, RootWidth, NameWidth: Integer;
+Begin
+  Space := Scale96ToForm(4);
+  SizeWidth := Scale96ToForm(80);
+  RootWidth := (aRect.Width - SizeWidth) Div 7;
+  NameWidth := (aRect.Width - SizeWidth - RootWidth) * 5 Div 9;
+  result := aRect;
+  Case aColumn Of
+    ColumnName: Begin
+        result.Right := aRect.Left + NameWidth;
+      End;
+    ColumnFolder: Begin
+        result.Left := aRect.Left + NameWidth;
+        result.Right := aRect.Right - SizeWidth - RootWidth;
+      End;
+    ColumnRoot: Begin
+        result.Left := aRect.Right - SizeWidth - RootWidth;
+        result.Right := aRect.Right - SizeWidth;
+      End;
+    ColumnSize: Begin
+        result.Left := aRect.Right - SizeWidth;
+      End;
+  End;
+  result.Left := result.Left + Space;
+  result.Right := result.Right - Space;
+End;
+
+(*
+ * Kürzt aText in der Mitte, bis er in aWidth passt (bei Dateinamen ist der Anfang und das Ende wichtig)
+ *)
+
+Function TForm1.ShortenText(aText: String; aWidth: Integer): String;
+Var
+  s: String;
+  n, l, r, m: Integer;
+Begin
+  result := aText;
+  If ListBox1.Canvas.TextWidth(aText) <= aWidth Then exit;
+  n := UTF8Length(aText);
+  l := 0; // So viele Zeichen passen sicher
+  r := n; // So viele Zeichen passen sicher nicht
+  result := '...';
+  While r - l > 1 Do Begin
+    m := (l + r) Div 2;
+    s := UTF8Copy(aText, 1, m - m Div 2) + '...' + UTF8Copy(aText, n - m Div 2 + 1, m Div 2);
+    If ListBox1.Canvas.TextWidth(s) <= aWidth Then Begin
+      l := m;
+      result := s;
+    End
+    Else Begin
+      r := m;
+    End;
+  End;
 End;
 
 Procedure TForm1.QueryPendingJobs;
