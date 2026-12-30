@@ -97,6 +97,7 @@ Type
     Procedure StatusBar1Hint(Sender: TObject);
     Procedure Timer1Timer(Sender: TObject);
   private
+    fPanelRects: Array[0..5] Of TRect; // Je PanelIndex*, die tatsächlich gezeichneten Bereiche der Panels
     ResultsAsFolders: Boolean;
     FormShowOnce: Boolean;
     ReportPendingJobsDoable: Boolean;
@@ -728,6 +729,7 @@ Begin
   index := -1;
   For i := 0 To StatusBar1.Panels.Count - 1 Do Begin
     If panel = StatusBar1.Panels[i] Then Begin
+      If i <= high(fPanelRects) Then fPanelRects[i] := Rect;
       Case i Of
         PanelIndexDataSetInfo: index := ImageIndexExploreTo;
         PanelIndexSumFileSize: index := ImageIndexFileSum;
@@ -816,17 +818,24 @@ Var
   p: TPoint;
   xmin, xmax, i: integer;
 Begin
-  p := ScreenToClient(Mouse.CursorPos);
+  // Je nach System / Theme sind die Panels breiter als angefordert, daher zählt nur was wirklich gezeichnet wurde
+  p := StatusBar1.ScreenToClient(Mouse.CursorPos);
   result := -1;
   xmin := 0;
-  xmax := 0;
-  For i := 0 To StatusBar1.Panels.Count - 1 Do Begin
-    xmax := xmax + StatusBar1.Panels[i].Width
-{$IFDEF LINUX}
-    + Scale96ToForm(8) // WTF: why ?
+  For i := 0 To high(fPanelRects) Do Begin
+{$IFDEF LCLGTK3}
+    xmax := xmin + StatusBar1.Panels[i].Width + Scale96ToForm(8); // WTF: why ?
+{$ELSE}
+    If (i = 0) Or (fPanelRects[i].Left <= fPanelRects[0].Left) Then Begin
+      // GTK2: Jedes Panel hat sein eigenes Koordinatensystem
+      xmax := xmin + fPanelRects[i].Left + fPanelRects[i].Right;
+    End
+    Else Begin
+      // Windows: Koordinaten der ganzen StatusBar
+      xmax := fPanelRects[i].Right;
+    End;
 {$ENDIF}
-    ;
-    If (p.x >= xmin) And (p.x <= xmax) Then Begin
+    If (p.x >= xmin) And (p.x < xmax) Then Begin
       result := i;
       break;
     End;
