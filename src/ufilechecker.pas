@@ -811,9 +811,50 @@ Begin
   End;
 End;
 
+(*
+ * Die Datei liegt laut Datenbank schon in ihrem neuen Verzeichnis, der dazu gehörige Job wurde aber noch nicht ausgeführt
+ * -> dann bekommt einfach der Job ein neues Ziel (2 Jobs für eine Datei wären ungültig, sobald einer davon abgebrochen wird)
+ *)
+
+Function ChangePendingMoveJob(aJobIndex, index: Integer; TargetRoot, TargetFilename: String): Boolean;
+Var
+  OldRootIndex, NewRootIndex: Integer;
+  aSize: Int64;
+Begin
+  result := false;
+  aSize := PendingJobs[aJobIndex].FileSize;
+  NewRootIndex := GetRootIndexOf(TargetRoot);
+  If NewRootIndex = -1 Then Begin
+    showmessage('Error, invalid target root: ' + TargetRoot + ' for ' + ExtractFileName(TargetFilename));
+    exit;
+  End;
+  If TargetRoot <> PendingJobs[aJobIndex].TargetRoot Then Begin
+    // Der in AddMoveJob reservierte Platz muss mit umziehen
+    If (TargetRoot <> PendingJobs[aJobIndex].SourceRoot) And (RootFolders[NewRootIndex].DiskFree <> -1) Then Begin
+      If RootFolders[NewRootIndex].DiskFree < aSize Then Begin
+        showmessage('Error, ' + ExtractFileName(TargetFilename) + ' will not have enough space on ' + RootFolders[NewRootIndex].RootLabel);
+        exit;
+      End;
+      RootFolders[NewRootIndex].DiskFree := RootFolders[NewRootIndex].DiskFree - aSize;
+    End;
+    OldRootIndex := GetRootIndexOf(PendingJobs[aJobIndex].TargetRoot);
+    If (OldRootIndex <> -1) And (PendingJobs[aJobIndex].TargetRoot <> PendingJobs[aJobIndex].SourceRoot) And (RootFolders[OldRootIndex].DiskFree <> -1) Then Begin
+      RootFolders[OldRootIndex].DiskFree := RootFolders[OldRootIndex].DiskFree + aSize;
+    End;
+  End;
+  PendingJobs[aJobIndex].TargetRoot := TargetRoot;
+  PendingJobs[aJobIndex].TargetFilename := TargetFilename;
+  DataBase[index].Root := TargetRoot;
+  DataBase[index].Filename := TargetFilename;
+  RefreshDynamicContent(index);
+  DBChanged := true;
+  result := true;
+End;
+
 Function TryDoMove(index: Integer; TargetRoot, TargetFilename: String): Boolean;
 Var
   TargetFolder, SourceName, TargetName: String;
+  i: Integer;
 Begin
   result := false;
   // Sind wir mit der Aktuellen Root verbunden ?
@@ -823,6 +864,13 @@ Begin
     exit;
   End;
   If Not FileExists(SourceName) Then Begin
+    For i := 0 To high(PendingJobs) Do Begin
+      If (PendingJobs[i].Job = jMove) And (PendingJobs[i].TargetRoot = DataBase[index].Root) And
+        (PendingJobs[i].TargetFilename = DataBase[index].Filename) Then Begin
+        result := ChangePendingMoveJob(i, index, TargetRoot, TargetFilename);
+        exit;
+      End;
+    End;
     result := AddMoveJob(index, TargetRoot, TargetFilename);
     exit;
   End;
