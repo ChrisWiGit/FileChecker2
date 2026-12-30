@@ -237,6 +237,10 @@ Begin
   End;
   SortFileList(DataBase);
   DBChanged := true;
+  // Die Listen sind nun abgearbeitet, ein 2. Klick würde sonst alles noch mal eintragen
+  Dellist := Nil;
+  RenameList := Nil;
+  CopyList := Nil;
   showmessage('Done.');
 End;
 

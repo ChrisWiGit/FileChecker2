@@ -671,7 +671,7 @@ Begin
   // Sync Database mit Server
   // TODO: DB integritätscheck machen -> sind tatsächlich alle Dateien in der DB da wo die DB behauptet ? das geht durch neu einlesen am einfachsten ;)
   form9.ShowModal;
-  UpdateSelectedState;
+  ComboBox1Change(Nil); // Die Suchergebnisse zeigen sonst auf falsche Datensätze
 End;
 
 Procedure TForm1.SpeedButton5Click(Sender: TObject);
@@ -680,6 +680,7 @@ Begin
   If form6.visible Then exit;
   form6.Init;
   form6.ShowModal;
+  ComboBox1Change(Nil); // Abgebrochene Jobs ändern die Datenbank
   UpdatePendingJobs; // Danach dann ..
 End;
 
