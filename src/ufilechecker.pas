@@ -704,6 +704,22 @@ Begin
   sl.free;
 End;
 
+(*
+ * Gibt es Filename noch nicht, dann wird er unverändert zurück gegeben, sonst <Name>_<Nummer><Ext>
+ *)
+
+Function GetFreeFilename(Const Filename: String): String;
+Var
+  i: Integer;
+Begin
+  result := Filename;
+  i := 1;
+  While FileExists(result) Do Begin
+    result := ChangeFileExt(Filename, '') + '_' + inttostr(i) + ExtractFileExt(Filename);
+    inc(i);
+  End;
+End;
+
 Function AddMoveJob(index: Integer; TargetRoot, TargetFilename: String): Boolean;
 Var
   TmpTarget, SourceName: String;
@@ -726,7 +742,8 @@ Begin
   // Wenn es die Datei gibt und wir sie mittels Rename in unser Temp Verzeichnis
   // Schieben können, machen wir das, damit ists dann "aufgeräumter" ;)
   If FileExists(SourceName) And (JobTempFolder <> '') Then Begin
-    TmpTarget := JobTempFolder + ExtractFileName(SourceName);
+    // Gleiche Dateinamen aus unterschiedlichen Verzeichnissen dürfen sich hier nicht überschreiben (RenameFile macht das unter Linux)
+    TmpTarget := GetFreeFilename(JobTempFolder + ExtractFileName(SourceName));
     If RenameFile(SourceName, TmpTarget) Then Begin
       SourceName := TmpTarget;
     End;
@@ -763,6 +780,11 @@ Begin
   End;
   TargetName := TargetRoot + TargetFilename;
   If GetIndexOf(TargetRoot, TargetFilename) <> -1 Then Begin
+    ShowMessage('Error: ' + TargetName + ' already exists.');
+    exit;
+  End;
+  // Die Datei gibt es, obwohl die Datenbank sie nicht kennt -> RenameFile würde sie unter Linux einfach überschreiben
+  If FileExists(TargetName) And (Not SameFileName(SourceName, TargetName)) Then Begin
     ShowMessage('Error: ' + TargetName + ' already exists.');
     exit;
   End;
@@ -815,6 +837,12 @@ Begin
   If Not FileExists(aJob.RealSourceFile) Then exit;
   fp := ExtractFileDir(aJob.TargetFilename);
   If Not ForceDirectories(aJob.TargetRoot + fp) Then exit;
+  // Nichts überschreiben, was inzwischen im Ziel liegt
+  If FileExists(aJob.TargetRoot + aJob.TargetFilename) And
+    (Not SameFileName(aJob.RealSourceFile, aJob.TargetRoot + aJob.TargetFilename)) Then Begin
+    showmessage('Error, ' + aJob.TargetRoot + aJob.TargetFilename + ' already exists.');
+    exit;
+  End;
   // Der Einfacher Fall, wir können verschieben
   If RenameFile(ajob.RealSourceFile, aJob.TargetRoot + aJob.TargetFilename) Then Begin
     result := true;
